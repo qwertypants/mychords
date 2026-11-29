@@ -1,6 +1,41 @@
 import { expect, test } from "@playwright/test";
 import { activate } from "./activate";
 
+test("the desktop library keeps strum speed available while scrolling", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.use.isMobile === true, "Desktop viewport");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await activate(page.getByRole("button", { name: "Explore chords", exact: true }));
+  const dialog = page.getByRole("dialog");
+  const search = dialog.getByRole("button", { name: "Search & notes" });
+  const filters = dialog.getByRole("button", { name: "Filters", exact: true });
+  if (await filters.getAttribute("aria-expanded") === "false") await filters.click();
+  await search.click();
+  await expect(search).toHaveAttribute("aria-expanded", "false");
+  const scroller = dialog.locator(".picker-scroll");
+  const toolbar = dialog.locator(".picker-speed-sticky");
+  const menus = dialog.locator(".picker-menu-stack");
+
+  await scroller.evaluate(element => { element.scrollTop = 500; });
+  await expect(toolbar).toBeInViewport();
+  await expect.poll(() => menus.evaluate(element => element.getBoundingClientRect().height)).toBe(0);
+  await expect(dialog.getByRole("group", { name: "Strum speed" })).toHaveCount(1);
+  await activate(toolbar.getByRole("radio", { name: "Together", exact: true }));
+  await expect(toolbar.getByRole("radio", { name: "Together", exact: true })).toBeChecked();
+
+  await scroller.evaluate(element => { element.scrollTop -= 80; });
+  await expect(toolbar).toHaveCount(0);
+  await expect(search).toHaveAttribute("aria-expanded", "false");
+  await expect(filters).toHaveAttribute("aria-expanded", "true");
+  await expect(dialog.getByRole("radio", { name: "Together", exact: true })).toBeChecked();
+
+  await scroller.evaluate(element => { element.scrollTop += 100; });
+  await expect(toolbar).toBeInViewport();
+  await scroller.evaluate(element => { element.scrollTop = 0; });
+  await expect(toolbar).toHaveCount(0);
+  await expect(filters).toBeVisible();
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   test.describe(`library sticky speed in ${colorScheme}`, () => {
     test.use({ colorScheme, reducedMotion: "reduce" });

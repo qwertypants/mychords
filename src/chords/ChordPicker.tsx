@@ -68,8 +68,7 @@ export function ChordPicker({
   const [searchExpanded, setSearchExpanded] = useState(true);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [compact, setCompact] = useState(() => window.matchMedia("(max-width: 600px), (max-height: 600px)").matches);
-  const [scrollMenusHidden, setScrollMenusHidden] = useState(false);
-  const menusHidden = compact && scrollMenusHidden;
+  const [menusHidden, setMenusHidden] = useState(false);
   const shapesHideMenus = compact && expanded !== null;
   const visibleSearch = searchExpanded && !shapesHideMenus;
   const visibleFilters = filtersExpanded && !shapesHideMenus;
@@ -86,26 +85,25 @@ export function ChordPicker({
     region !== "all" ? { key: "region", label: `Frets ${region}–${region === "0" ? "4" : region === "5" ? "9" : region === "10" ? "14" : "22"}` } : null,
   ].filter((option): option is { key: string; label: string } => option !== null);
   const hideMenus = () => {
-    if (!compact || expanded) return;
     if (dialog.current?.querySelector(".picker-menu-stack")?.contains(document.activeElement)) {
       (document.activeElement as HTMLElement).blur();
     }
     setSuggestionsOpen(false);
-    setScrollMenusHidden(true);
+    setMenusHidden(true);
   };
   const handleResultsScroll = () => {
     const top = resultsScroll.current?.scrollTop ?? 0;
     const delta = top - lastScrollTop.current;
     lastScrollTop.current = top;
-    if (!compact || expanded) return;
+    if (expanded) return;
     if (groups.length <= 2) {
       scrollTravel.current = 0;
-      setScrollMenusHidden(false);
+      setMenusHidden(false);
       return;
     }
     if (top <= 2) {
       scrollTravel.current = 0;
-      setScrollMenusHidden(false);
+      setMenusHidden(false);
       return;
     }
     if (Math.sign(delta) !== Math.sign(scrollTravel.current)) scrollTravel.current = delta;
@@ -115,7 +113,7 @@ export function ChordPicker({
       hideMenus();
     } else if (scrollTravel.current <= -12) {
       scrollTravel.current = 0;
-      setScrollMenusHidden(false);
+      setMenusHidden(false);
     }
   };
   useEffect(() => {
@@ -125,7 +123,7 @@ export function ChordPicker({
     const media = window.matchMedia("(max-width: 600px), (max-height: 600px)");
     const update = () => {
       setCompact(media.matches);
-      setScrollMenusHidden(false);
+      setMenusHidden(false);
       scrollTravel.current = 0;
     };
     media.addEventListener("change", update);
@@ -405,7 +403,7 @@ export function ChordPicker({
               setExpanded(id);
               if (id) {
                 setSuggestionsOpen(false);
-                setScrollMenusHidden(false);
+                setMenusHidden(false);
                 scrollTravel.current = 0;
               }
             }}
