@@ -120,3 +120,20 @@ test("scrolling through chords frees space and keeps chords interactive", async 
   await expect(search).toHaveAttribute("aria-expanded", "true");
   await expect(filters).toHaveAttribute("aria-expanded", "true");
 });
+
+test("a short chord result keeps compact menus open while the results scroll", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openPicker(page);
+  const input = page.getByRole("combobox", { name: "Search chords" });
+  await input.fill("Bm11");
+  await page.getByRole("option", { name: /Bm11/ }).first().click();
+  await expect(page.locator(".chord-group")).toHaveCount(1);
+  const filters = page.getByRole("button", { name: "Filters", exact: true });
+  await filters.click();
+  await expect(filters).toHaveAttribute("aria-expanded", "true");
+  const scroller = page.locator(".picker-scroll");
+  const scrollTop = await scroller.evaluate(element => { element.scrollTop = 100; return element.scrollTop; });
+  expect(scrollTop).toBeGreaterThan(20);
+  await expect(page.locator(".picker-menu-stack")).not.toHaveClass(/is-hidden/);
+  await expect(filters).toBeVisible();
+});

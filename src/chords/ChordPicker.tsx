@@ -88,6 +88,11 @@ export function ChordPicker({
     const delta = top - lastScrollTop.current;
     lastScrollTop.current = top;
     if (!compact || expanded) return;
+    if (groups.length <= 2) {
+      scrollTravel.current = 0;
+      setScrollMenusHidden(false);
+      return;
+    }
     if (top <= 2) {
       scrollTravel.current = 0;
       setScrollMenusHidden(false);
