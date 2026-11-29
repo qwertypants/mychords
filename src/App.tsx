@@ -10,7 +10,7 @@ import { useSongLibrary } from "./songs/useSongLibrary";
 import { SongLibrary } from "./songs/SongLibrary";
 import { SongsPage } from "./songs/SongsPage";
 import { SongEditor } from "./songs/SongEditor";
-import { addChord, addSection, newSong, removeChord, removeSection } from "./songs/commands";
+import { addChord, addSection, newSong, removeChord, removeSection, replaceChordVoicing } from "./songs/commands";
 import { getVoicing } from "./chords/catalog";
 import { ChordToneLegend } from "./chords/ChordToneLegend";
 import { ChordPicker } from "./chords/ChordPicker";
@@ -41,7 +41,12 @@ export default function App() {
   const strumSpeedControl = (
     <StrumSpeedSelect speed={audio.strumSpeed} onChange={audio.changeStrumSpeed} />
   );
-  const [pickerFor, setPickerFor] = useState<string | null>(null);
+  const [pickerFor, setPickerFor] = useState<
+    | { kind: "add"; sectionId: string }
+    | { kind: "replace"; songId: string; sectionId: string; entryId: string; root: string }
+    | null
+  >(null);
+  const openPicker = (sectionId: string) => setPickerFor({ kind: "add", sectionId });
   const [pending, setPending] = useState<{ action: () => void; cancel?: () => void } | null>(null);
   const [removeId, setRemoveId] = useState<string | null>(null);
   const [removeChordTarget, setRemoveChordTarget] = useState<{
@@ -110,15 +115,22 @@ export default function App() {
   function add(v: Voicing) {
     const song = store.draft;
     if (!pickerFor) return false;
-    if (pickerFor === "new" || !song) {
+    if (pickerFor.kind === "replace") {
+      if (!song || song.id !== pickerFor.songId ||
+          !song.sections.find(section => section.id === pickerFor.sectionId)?.chords.some(entry => entry.id === pickerFor.entryId)) return false;
+      change(replaceChordVoicing(song, pickerFor.sectionId, pickerFor.entryId, v.id));
+      setPickerFor(null);
+      return true;
+    }
+    if (pickerFor.sectionId === "new" || !song) {
       const next = addSection(song ?? newSong(), "Verse");
       const sectionId = next.sections[0].id;
       change(addChord(next, sectionId, v.id));
       if (!song) navigate({ kind: "song", id: next.id });
-      setPickerFor(sectionId);
+      openPicker(sectionId);
       return true;
     }
-    const next = addChord(song, pickerFor, v.id);
+    const next = addChord(song, pickerFor.sectionId, v.id);
     if (next === song) return false;
     change(next);
     return true;
@@ -183,7 +195,7 @@ export default function App() {
             disabled={blocked}
             onClick={(e) => {
               e.currentTarget.focus();
-              setPickerFor(store.draft?.sections[0]?.id ?? "new");
+              openPicker(store.draft?.sections[0]?.id ?? "new");
             }}
           >
             Chord library
@@ -239,7 +251,12 @@ export default function App() {
           onChange={change}
           onBack={goSongs}
           onDelete={() => setDeleteTarget(store.draft)}
-          onAdd={setPickerFor}
+          onAdd={openPicker}
+          onBrowseChord={(sectionId, entryId, root) => {
+            if (!store.draft) return;
+            audio.stop();
+            setPickerFor({ kind: "replace", songId: store.draft.id, sectionId, entryId, root });
+          }}
           onHear={hear}
           onPlay={audio.play}
           onStop={audio.stop}
@@ -261,7 +278,7 @@ export default function App() {
           songs={store.library.songs}
           onNew={createSong}
           onOpen={(s) => transition(() => navigate({ kind: "song", id: s.id }))}
-          onExplore={() => setPickerFor("new")}
+          onExplore={() => openPicker("new")}
           onHear={(v) => hear(v, previewEntryId("library", v.id))}
           playback={audio.state}
           strumSpeedControl={strumSpeedControl}
@@ -303,8 +320,10 @@ export default function App() {
       </footer>
       {pickerFor && !blocked && (
         <ChordPicker
+          initialRoot={pickerFor.kind === "replace" ? pickerFor.root : undefined}
+          selectionAction={pickerFor.kind === "replace" ? "Replace" : "Add"}
           sectionName={
-            store.draft?.sections.find((s) => s.id === pickerFor)?.name ??
+            store.draft?.sections.find((s) => s.id === pickerFor.sectionId)?.name ??
             "a new song"
           }
           onHear={(v, stringIndex) => audio.play([{ entryId: stringIndex === undefined ? previewEntryId("picker", v.id) : `picker-note:${v.id}:${stringIndex}`, voicing: v, stringIndex }])}

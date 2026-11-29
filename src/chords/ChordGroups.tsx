@@ -64,7 +64,8 @@ function layoutFan(dialog: HTMLDialogElement, trigger: HTMLButtonElement, count:
   return { origin, width, height, positions };
 }
 
-export function ChordGroups({ groups, expanded, onExpand, dialog, activeEntryId, strumInterval, added, onHear, onAdd }: {
+export function ChordGroups({ selectionAction = "Add", groups, expanded, onExpand, dialog, activeEntryId, strumInterval, added, onHear, onAdd }: {
+  selectionAction?: "Add" | "Replace";
   groups: ChordGroup[];
   expanded: string | null;
   onExpand: (id: string | null) => void;
@@ -81,7 +82,7 @@ export function ChordGroups({ groups, expanded, onExpand, dialog, activeEntryId,
   const fan = useRef<HTMLElement>(null);
   const selected = groups.find(group => group.id === expanded);
   const selectedId = selected?.id;
-  const card = (v: Voicing, preview = false) => <VoicingCard key={v.id} voicing={v}
+  const card = (v: Voicing, preview = false) => <VoicingCard selectionAction={selectionAction} key={v.id} voicing={v}
     playing={preview === previewPlaying && activeEntryId === previewEntryId("picker", v.id)}
     strumInterval={strumInterval}
     added={added?.voicingId === v.id ? added : null} onHear={() => { setPreviewPlaying(preview); onHear(v); }} onNote={(stringIndex) => { setPreviewPlaying(preview); onHear(v, stringIndex); }} onAdd={() => onAdd(v)} />;

@@ -1,11 +1,12 @@
 import { useRef } from "react";
 import gsap from "gsap";
-import { Play, Plus, Check } from "lucide-react";
+import { Play, Plus, Check, Replace } from "lucide-react";
 import { ChordDiagram } from "./ChordDiagram";
 import type { Voicing } from "./types";
 import { pulseIcon, useMotion } from "../motion";
 type ChordAddition = { voicingId: string };
-export function VoicingCard({ voicing, playing, strumInterval, added, onHear, onNote, onAdd }: {
+export function VoicingCard({ selectionAction = "Add", voicing, playing, strumInterval, added, onHear, onNote, onAdd }: {
+  selectionAction?: "Add" | "Replace";
   voicing: Voicing;
   playing: boolean;
   strumInterval?: number;
@@ -44,8 +45,8 @@ export function VoicingCard({ voicing, playing, strumInterval, added, onHear, on
         <button onClick={onHear} aria-label={`Hear ${label}, ${frets.join(" ")}`}>
           <Play size={18} fill="currentColor" aria-hidden="true" />
         </button>
-        <button className="add-voicing" onClick={onAdd} aria-label={`Add ${label}, ${frets.join(" ")}`}>
-          {added ? <Check size={18} aria-hidden="true" /> : <Plus size={18} aria-hidden="true" />}
+        <button className="add-voicing" onClick={onAdd} title={selectionAction} aria-label={`${selectionAction} ${label}, ${frets.join(" ")}`}>
+          {added ? <Check size={18} aria-hidden="true" /> : selectionAction === "Replace" ? <Replace size={18} aria-hidden="true" /> : <Plus size={18} aria-hidden="true" />}
         </button>
       </div>
     </article>

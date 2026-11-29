@@ -17,6 +17,8 @@ import { readPickerPreferences, writePickerPreferences } from "./pickerPreferenc
 type ChordAddition = { voicingId: string };
 
 export function ChordPicker({
+  initialRoot,
+  selectionAction = "Add",
   onHear,
   onAdd,
   onClose,
@@ -26,6 +28,8 @@ export function ChordPicker({
   strumInterval,
   strumSpeedControl,
 }: {
+  initialRoot?: string;
+  selectionAction?: "Add" | "Replace";
   onHear: (v: Voicing, stringIndex?: number) => void;
   onAdd: (v: Voicing) => boolean;
   onClose: () => void;
@@ -50,7 +54,13 @@ export function ChordPicker({
       ? document.activeElement
       : null,
   );
-  const [initial] = useState(readPickerPreferences);
+  const [initial] = useState(() => {
+    const saved = readPickerPreferences();
+    return initialRoot === undefined ? saved : {
+      ...saved, root: initialRoot, category: "All" as const, region: "all",
+      text: "", selectedGroupId: null,
+    };
+  });
   const [root, setRoot] = useState(initial.root);
   const [category, setCategory] = useState<Category>(initial.category);
   const [more, setMore] = useState(initial.more);
@@ -125,7 +135,7 @@ export function ChordPicker({
     const el = dialog.current,
       returnTo = opener.current;
     el?.showModal();
-    if (window.matchMedia("(pointer: coarse)").matches)
+    if (initialRoot !== undefined || window.matchMedia("(pointer: coarse)").matches)
       el?.querySelector<HTMLButtonElement>(".picker-header button")?.focus({ preventScroll: true });
     else search.current?.focus({ preventScroll: true });
     return () => {
@@ -139,7 +149,7 @@ export function ChordPicker({
             ?.focus({ preventScroll: true });
       });
     };
-  }, []);
+  }, [initialRoot]);
   useMotion(dialog, true, (element) => {
     const edge = element.querySelector(".picker-motion-edge");
     gsap.timeline({ defaults: { overwrite: "auto", ease: "power2.out" } })
@@ -382,7 +392,7 @@ export function ChordPicker({
           const shown = groups.slice(0, limit).filter(g => g.root === r);
           return shown.length > 0 && <section key={r} className="chord-root-section" aria-label={r + " chords"}>
             <h3>{r} chords <span>{visible.length}</span></h3>
-            <ChordGroups groups={shown} expanded={expanded} dialog={dialogElement} onExpand={id => {
+            <ChordGroups selectionAction={selectionAction} groups={shown} expanded={expanded} dialog={dialogElement} onExpand={id => {
               setExpanded(id);
               if (id) {
                 setSuggestionsOpen(false);

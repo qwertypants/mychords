@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { ChordPicker } from "./ChordPicker";
 import { catalog } from "./catalog";
@@ -154,4 +154,23 @@ test("restores an exact chord search and ignores invalid saved options", () => {
   expect(screen.getByRole("button", { name: "C" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("group", { name: "Chord categories" }).querySelector('button[aria-pressed="true"]')).toHaveTextContent("All");
   expect(screen.getByRole("radio", { name: "Whole neck" })).toBeChecked();
+});
+
+test("a card root opens replacement mode without inherited search or fret restrictions", () => {
+  localStorage.setItem("mychords.pickerOptions.v1", JSON.stringify({
+    root: "", text: "C/A", selectedGroupId: "C:major/A", category: "Minor",
+    region: "15", more: true, filtersExpanded: true,
+  }));
+  const replace = vi.fn(() => true);
+  render(<ChordPicker initialRoot="D" selectionAction="Replace" onHear={() => {}}
+    onAdd={replace} onClose={() => {}} sectionName="Verse" activeEntryId={null} />);
+  expect(screen.getByLabelText("Selected chord options")).toHaveTextContent(/^Root D$/);
+  expect(screen.getByRole("combobox")).toHaveValue("");
+  expect(screen.getByRole("button", { name: "D" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(screen.getByRole("group", { name: "Chord categories" })).getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("radio", { name: "Whole neck" })).toBeChecked();
+  expect(screen.queryByRole("button", { name: /^Add / })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Major" }));
+  fireEvent.click(screen.getAllByRole("button", { name: /^Replace D,/ })[0]);
+  expect(replace).toHaveBeenCalledWith(expect.objectContaining({ root: "D", label: "D" }));
 });

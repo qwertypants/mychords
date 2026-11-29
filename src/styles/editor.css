@@ -236,12 +236,19 @@
 }
 .song-chord-name {
   position: relative;
-  padding-right: 30px;
+  padding-right: 66px;
 }
-.song-chord-name .drag-handle {
+.song-chord-tools {
+  display: flex;
+  align-items: center;
   position: absolute;
   top: -12px;
   right: -7px;
+}
+.song-chord-tools .icon-button {
+  min-width: 32px;
+  min-height: 44px;
+  padding: 6px;
 }
 .song-chord-name h3 {
   font: 700 26px var(--display);

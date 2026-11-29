@@ -6,6 +6,7 @@ import { CSS } from "@dnd-kit/utilities";
 import {
   Square,
   GripVertical,
+  BookOpen,
   ArrowLeft,
   ArrowRight,
   Plus,
@@ -28,6 +29,7 @@ type Props = {
   onRename: (name: string) => void;
   onRemove: () => void;
   onAdd: () => void;
+  onBrowseChord: (entryId: string, root: string) => void;
   onHear: (v: Voicing, entryId: string, stringIndex?: number) => void;
   onPlay: () => void;
   playing: boolean;
@@ -45,6 +47,7 @@ function ChordCard({
   active,
   strumInterval,
   onSelectShape,
+  onBrowseChord,
   insertBefore,
   onRemove,
   onHear,
@@ -54,6 +57,7 @@ function ChordCard({
   active: boolean;
   strumInterval?: number;
   onSelectShape: (voicingId: string) => void;
+  onBrowseChord: () => void;
   insertBefore: boolean;
   onRemove: () => void;
   onHear: Props["onHear"];
@@ -84,15 +88,26 @@ function ChordCard({
       <span className="motion-card-edge" aria-hidden="true" />
       <div className="song-chord-name">
         <h3>{voicing.label}</h3>
-        <button
-          ref={setActivatorNodeRef}
-          className="drag-handle icon-button"
-          {...attributes}
-          {...listeners}
-          aria-label={`Drag ${voicing.label}, position ${index + 1}`}
-        >
-          <GripVertical size={18} />
-        </button>
+        <div className="song-chord-tools">
+          <button
+            type="button"
+            className="icon-button"
+            title={`Browse chords for ${voicing.label}`}
+            aria-label={`Browse chords for ${voicing.label}, position ${index + 1}`}
+            onClick={(event) => { event.currentTarget.focus(); onBrowseChord(); }}
+          >
+            <BookOpen size={16} aria-hidden="true" />
+          </button>
+          <button
+            ref={setActivatorNodeRef}
+            className="drag-handle icon-button"
+            {...attributes}
+            {...listeners}
+            aria-label={`Drag ${voicing.label}, position ${index + 1}`}
+          >
+            <GripVertical size={18} />
+          </button>
+        </div>
       </div>
       <ChordDiagram
         voicing={voicing}
@@ -143,6 +158,7 @@ export function SectionEditor({
   onRename,
   onRemove,
   onAdd,
+  onBrowseChord,
   onHear,
   onPlay,
   playing,
@@ -203,6 +219,7 @@ export function SectionEditor({
               insertBefore={isDestination && dropTarget.index === i}
               active={activeEntryId === previewEntryId("song", entry.id)}
               strumInterval={strumInterval}
+              onBrowseChord={() => { const voicing = getVoicing(entry.voicingId); if (voicing) onBrowseChord(entry.id, voicing.root); }}
               onSelectShape={(voicingId) => onChangeVoicing(entry.id, voicingId)}
               onRemove={() => onRemoveChord(entry.id)}
               onHear={onHear}

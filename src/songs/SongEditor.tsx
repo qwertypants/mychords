@@ -40,6 +40,7 @@ export function SongEditor({
   onBack,
   onDelete,
   onAdd,
+  onBrowseChord,
   onHear,
   onPlay,
   onStop,
@@ -54,6 +55,7 @@ export function SongEditor({
   onBack: () => void;
   onDelete: () => void;
   onAdd: (sectionId: string) => void;
+  onBrowseChord: (sectionId: string, entryId: string, root: string) => void;
   onHear: (v: Voicing, entryId: string, stringIndex?: number) => void;
   onPlay: (items: PreviewItem[]) => void;
   onStop: () => void;
@@ -198,6 +200,7 @@ export function SongEditor({
             onRename={(name) => onChange(renameSection(song, section.id, name))}
             onRemove={() => onRemoveSection(section.id)}
             onAdd={() => { setPlaybackTarget(null); onAdd(section.id); }}
+            onBrowseChord={(entryId, root) => { setPlaybackTarget(null); onBrowseChord(section.id, entryId, root); }}
             onHear={(...args) => { setPlaybackTarget(null); onHear(...args); }}
             playing={playbackTarget?.kind === "section" && playbackTarget.id === section.id && playing}
             onStop={stop}
