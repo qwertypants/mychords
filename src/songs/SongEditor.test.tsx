@@ -1,6 +1,9 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, test, beforeEach, vi } from "vitest";
 import App from "../App";
+import { STORAGE_KEY } from "./storage";
+import { addChord, addSection, newSong } from "./commands";
+import { catalog } from "../chords/catalog";
 HTMLDialogElement.prototype.showModal = function () {
   this.open = true;
 };
@@ -40,15 +43,24 @@ test("compose, save and reopen a song with exact repeated voicings", () => {
   expect(screen.getAllByLabelText("Section name")[1]).toHaveValue("Chorus");
   expect(document.querySelectorAll("[data-entry-id]")).toHaveLength(3);
 });
-test("autosaved edits navigate without a confirmation", () => {
+test("chordless drafts stay out of the library until their first chord", () => {
   render(<App />);
   fireEvent.click(screen.getAllByRole("button", { name: "New song" })[0]);
   fireEvent.change(screen.getByLabelText("Song name"), { target: { value: "Keep this" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add section" }));
+  expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
   expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "All songs" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Open Keep this" }));
-  expect(screen.getByLabelText("Song name")).toHaveValue("Keep this");
+  expect(screen.queryByRole("button", { name: "Open Keep this" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getAllByRole("button", { name: "New song" })[0]);
+  fireEvent.click(screen.getByRole("button", { name: "Add chord" }));
+  fireEvent.click(screen.getByRole("button", { name: "Major" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add C, -1 3 2 0 1 0" }));
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).songs).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Close chord library" }));
+  fireEvent.click(screen.getByRole("button", { name: "All songs" }));
+  expect(screen.getByRole("button", { name: /^Open / })).toBeInTheDocument();
 });
 test("quick additions retain exact shapes and recover after a failed autosave", () => {
   const view = render(<App />);
@@ -82,6 +94,10 @@ test("quick additions retain exact shapes and recover after a failed autosave", 
 test("failed autosave keeps the edit and retries it", () => {
   render(<App />);
   fireEvent.click(screen.getAllByRole("button", { name: "New song" })[0]);
+  fireEvent.click(screen.getByRole("button", { name: "Add chord" }));
+  fireEvent.click(screen.getByRole("button", { name: "Major" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add C, -1 3 2 0 1 0" }));
+  fireEvent.click(screen.getByRole("button", { name: "Close chord library" }));
   const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("Full"); });
   try {
     fireEvent.change(screen.getByLabelText("Song name"), { target: { value: "Recovered idea" } });
@@ -92,6 +108,35 @@ test("failed autosave keeps the edit and retries it", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "All songs" }));
     expect(screen.getByRole("button", { name: "Open Recovered idea" })).toBeInTheDocument();
+  } finally {
+    write.mockRestore();
+  }
+});
+
+test("startup removes stored chordless songs while preserving songs with chords", () => {
+  const empty = addSection(newSong("Empty"), "Verse");
+  let filled = addSection(newSong("Filled"), "Verse");
+  filled = addChord(filled, filled.sections[0].id, catalog[0].id);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, songs: [empty, filled] }));
+  render(<App />);
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).songs).toEqual([filled]);
+  expect(screen.queryByRole("button", { name: "Open Empty" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Open Filled" })).toBeInTheDocument();
+});
+
+test("failed startup cleanup preserves stored data and can be retried", () => {
+  const empty = addSection(newSong("Empty"), "Verse");
+  const original = JSON.stringify({ version: 1, songs: [empty] });
+  localStorage.setItem(STORAGE_KEY, original);
+  const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("Full"); });
+  try {
+    render(<App />);
+    expect(localStorage.getItem(STORAGE_KEY)).toBe(original);
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not save");
+    write.mockRestore();
+    fireEvent.click(screen.getByRole("button", { name: "Retry saving" }));
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).songs).toEqual([]);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   } finally {
     write.mockRestore();
   }

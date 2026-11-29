@@ -212,7 +212,7 @@ test("shared query link opens offline under the deployed subpath", async ({ page
   await ready(page, "/mychords/");
   await page.reload();
   await context.setOffline(true);
-  const encoded = btoa(JSON.stringify({ version: 1, name: "Offline shared song", sections: [] })).replace(/=+$/, "");
+  const encoded = btoa(JSON.stringify({ version: 1, name: "Offline shared song", sections: [{ name: "Verse", chords: ["C:major:-1,3,2,0,1,0"] }] })).replace(/=+$/, "");
   await page.goto("/mychords/?song=" + encoded);
   await expect(page.getByRole("heading", { name: "Open Offline shared song in MyChords" })).toBeVisible();
   expect(page.url()).toContain("?song=");
