@@ -9,7 +9,6 @@ import {
   BookOpen,
   ArrowLeft,
   ArrowRight,
-  Plus,
   Play,
   Trash2,
   X,
@@ -20,7 +19,10 @@ import { catalog, getVoicing } from "../chords/catalog";
 import { groupChords } from "../chords/browse";
 import { ChordDiagram } from "../chords/ChordDiagram";
 import { previewEntryId } from "../audio/guitar";
-import { useViewEntrance } from "../motion";
+import { useMotion, useViewEntrance } from "../motion";
+import gsap from "gsap";
+import { AddChordActions } from "./AddChordActions";
+import type { QuickAction } from "./AddChordActions";
 type Props = {
   section: Section;
   index: number;
@@ -29,6 +31,9 @@ type Props = {
   onRename: (name: string) => void;
   onRemove: () => void;
   onAdd: () => void;
+  hasSongChords: boolean;
+  addedEntryId?: string;
+  onQuickAdd: (action: QuickAction) => void;
   onBrowseChord: (entryId: string, root: string) => void;
   onHear: (v: Voicing, entryId: string, stringIndex?: number) => void;
   onPlay: () => void;
@@ -43,6 +48,7 @@ const shapesByChord = new Map(
 );
 function ChordCard({
   entry,
+  added,
   index,
   active,
   strumInterval,
@@ -53,6 +59,7 @@ function ChordCard({
   onHear,
 }: {
   entry: ChordEntry;
+  added: boolean;
   index: number;
   active: boolean;
   strumInterval?: number;
@@ -71,6 +78,12 @@ function ChordCard({
     transition,
     isDragging,
   } = useSortable({ id: entry.id });
+  const diagram = useRef<HTMLDivElement>(null);
+  useMotion(diagram, added ? entry.id : null, element => {
+    gsap.fromTo(element, { y: 7, scale: 0.96, opacity: 0.65 }, {
+      y: 0, scale: 1, opacity: 1, duration: 0.28, ease: "power2.out", clearProps: "transform,opacity",
+    });
+  });
   const voicing = getVoicing(entry.voicingId);
   if (!voicing) return null;
   const shapes = shapesByChord.get(`${voicing.root}:${voicing.suffix}`) ?? [voicing];
@@ -109,12 +122,14 @@ function ChordCard({
           </button>
         </div>
       </div>
-      <ChordDiagram
-        voicing={voicing}
-        playing={active}
-        strumInterval={strumInterval}
-        onNote={(stringIndex) => onHear(voicing, `song-note:${entry.id}:${stringIndex}`, stringIndex)}
-      />
+      <div ref={diagram} className="song-chord-diagram">
+        <ChordDiagram
+          voicing={voicing}
+          playing={active}
+          strumInterval={strumInterval}
+          onNote={(stringIndex) => onHear(voicing, `song-note:${entry.id}:${stringIndex}`, stringIndex)}
+        />
+      </div>
       <button
         className="hear-chord"
         onClick={() => onHear(voicing, previewEntryId("song", entry.id))}
@@ -158,6 +173,9 @@ export function SectionEditor({
   onRename,
   onRemove,
   onAdd,
+  hasSongChords,
+  addedEntryId,
+  onQuickAdd,
   onBrowseChord,
   onHear,
   onPlay,
@@ -215,6 +233,7 @@ export function SectionEditor({
             <ChordCard
               key={entry.id}
               entry={entry}
+              added={addedEntryId === entry.id}
               index={i}
               insertBefore={isDestination && dropTarget.index === i}
               active={activeEntryId === previewEntryId("song", entry.id)}
@@ -225,17 +244,13 @@ export function SectionEditor({
               onHear={onHear}
             />
           ))}
-          <button
-            className={`add-chord-button ${isDestination && dropTarget.index === section.chords.length ? "drop-before" : ""}`}
-            onClick={(e) => {
-              e.currentTarget.focus();
-              onAdd();
-            }}
-            aria-label="Add chord"
-          >
-            <Plus size={17} aria-hidden="true" />
-            Add chord
-          </button>
+          <AddChordActions
+            previous={getVoicing(section.chords.at(-1)?.voicingId ?? "")}
+            hasSongChords={hasSongChords}
+            onQuickAdd={onQuickAdd}
+            onLibrary={onAdd}
+            insertBefore={isDestination && dropTarget.index === section.chords.length}
+          />
         </div>
       </SortableContext>
     </section>

@@ -9,6 +9,7 @@ import { SongChordDnd } from "./SongChordDnd";
 import { StickyStrumSpeed } from "./StickyStrumSpeed";
 import {
   addSection,
+  addChord,
   replaceChordVoicing,
   renameSong,
   renameSection,
@@ -16,6 +17,8 @@ import {
 import { useViewEntrance } from "../motion";
 import { createShareUrl } from "./share";
 import { appRoot } from "./routes";
+import { getVoicing } from "../chords/catalog";
+import { randomSongChord, complementaryChord } from "./chordSuggestions";
 
 const SHARE_FEEDBACK_DURATION = 1500;
 
@@ -65,6 +68,8 @@ export function SongEditor({
   strumSpeedControl?: React.ReactNode;
   onOpenShared?: (link: string) => string | null;
 }) {
+  const [addition, setAddition] = useState<{ entryId: string; message: string } | null>(null);
+  const songChords = song.sections.flatMap(section => section.chords);
   const [sharedLink, setSharedLink] = useState("");
   const [linkError, setLinkError] = useState<string | null>(null);
   const [playbackTarget, setPlaybackTarget] = useState<
@@ -189,6 +194,7 @@ export function SongEditor({
           <span>{playingSong ? "Stop" : "Play all"}</span>
         </button>
       </StickyStrumSpeed>}
+      <p className="sr-only" role="status" aria-atomic="true"><span key={addition?.entryId}>{addition?.message}</span></p>
       <SongChordDnd song={song} onChange={onChange}>
         {dropTarget => song.sections.map((section, i) => (
           <SectionEditor
@@ -197,6 +203,21 @@ export function SongEditor({
             index={i}
             activeEntryId={playback.activeEntryId}
             strumInterval={playback.strumInterval}
+            addedEntryId={addition?.entryId}
+            hasSongChords={songChords.length > 0}
+            onQuickAdd={(action) => {
+              const last = section.chords.at(-1);
+              const voicing = action === "repeat" ? last && getVoicing(last.voicingId)
+                : action === "random" ? randomSongChord(songChords)
+                : complementaryChord(section.chords.length ? section.chords : songChords);
+              if (!voicing) return;
+              const next = addChord(song, section.id, voicing.id);
+              const entry = next.sections.find(item => item.id === section.id)?.chords.at(-1);
+              if (!entry) return;
+              setPlaybackTarget(null);
+              onChange(next);
+              setAddition({ entryId: entry.id, message: `Added ${voicing.label} to ${section.name || "section"}, position ${section.chords.length + 1}.` });
+            }}
             onRename={(name) => onChange(renameSection(song, section.id, name))}
             onRemove={() => onRemoveSection(section.id)}
             onAdd={() => { setPlaybackTarget(null); onAdd(section.id); }}

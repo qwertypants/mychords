@@ -347,25 +347,58 @@
   margin-left: auto;
   color: var(--remove-ink);
 }
-.add-chord-button {
+.add-chord-actions {
+  position: relative;
   justify-self: stretch;
   align-self: stretch;
   border: 1px dashed var(--add-border);
-  border-radius: 6px;
-  padding: 8px 12px;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
+  border-radius: 8px;
+  padding: 4px;
+  min-height: 180px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
   background: transparent;
   color: var(--add-ink);
-  font-size: 13px;
-  font-weight: 500;
 }
-.add-chord-button:hover {
+.add-chord-options {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+}
+.add-chord-options button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 64px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  padding: 8px 1px;
+  color: inherit;
+  font-size: 12px;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.add-chord-options button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.add-chord-options button:is(:hover, :focus-visible) {
   background: var(--play-surface);
   border-color: var(--add-hover);
+}
+.add-chord-options button:active {
+  background: var(--playing-surface);
+}
+@media (max-width: 600px) {
+  .add-chord-actions {
+    grid-column: 1 / -1;
+  }
+}
+.song-chord-diagram {
+  transform-origin: center;
 }
 .add-section-button {
   display: flex;
@@ -420,7 +453,7 @@
   border-radius: 2px;
   background: var(--accent);
 }
-.add-chord-button.drop-before {
+.add-chord-actions.drop-before {
   position: relative;
 }
 .chord-drag-overlay {

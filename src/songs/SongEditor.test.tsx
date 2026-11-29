@@ -50,6 +50,35 @@ test("autosaved edits navigate without a confirmation", () => {
   fireEvent.click(screen.getByRole("button", { name: "Open Keep this" }));
   expect(screen.getByLabelText("Song name")).toHaveValue("Keep this");
 });
+test("quick additions retain exact shapes and recover after a failed autosave", () => {
+  const view = render(<App />);
+  fireEvent.click(screen.getAllByRole("button", { name: "New song" })[0]);
+  fireEvent.click(screen.getByRole("button", { name: "Add chord" }));
+  fireEvent.click(screen.getByRole("button", { name: "Major" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add C, -1 3 2 0 1 0" }));
+  fireEvent.click(screen.getByRole("button", { name: "Close chord library" }));
+  const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("Full"); });
+  try {
+    const repeat = screen.getByRole("button", { name: "Repeat last chord, C" });
+    fireEvent.click(repeat);
+    fireEvent.click(repeat);
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not save");
+    const cards = document.querySelectorAll("[data-entry-id]");
+    expect(cards).toHaveLength(3);
+    expect([...cards].map(card => card.getAttribute("data-voicing"))).toEqual([
+      "C:major:-1,3,2,0,1,0", "C:major:-1,3,2,0,1,0", "C:major:-1,3,2,0,1,0",
+    ]);
+    expect(new Set([...cards].map(card => card.getAttribute("data-entry-id"))).size).toBe(3);
+    expect(repeat).toHaveFocus();
+    write.mockRestore();
+    fireEvent.click(screen.getByRole("button", { name: "Retry saving" }));
+    view.unmount();
+    render(<App />);
+    expect(document.querySelectorAll("[data-entry-id]")).toHaveLength(3);
+  } finally {
+    write.mockRestore();
+  }
+});
 test("failed autosave keeps the edit and retries it", () => {
   render(<App />);
   fireEvent.click(screen.getAllByRole("button", { name: "New song" })[0]);
