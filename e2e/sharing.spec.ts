@@ -1,12 +1,19 @@
 import { test, expect } from "@playwright/test";
 
-test("share an unsaved snapshot into a separate library", async ({ page, browser }) => {
+const chordSections = [{ name: "Verse", chords: ["C:major:-1,3,2,0,1,0"] }];
+
+test("share a song into a separate library", async ({ page, browser }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text: string) => { document.documentElement.dataset.copied = text; } } });
   });
   await page.goto("/");
   await page.getByRole("button", { name: "New song", exact: true }).first().click();
   await page.getByLabel("Song name", { exact: true }).fill("Café 🎸");
+  await page.getByRole("button", { name: "Add chord" }).click();
+  await page.getByRole("combobox", { name: "Search chords" }).fill("C");
+  await page.getByRole("option", { name: "C 7 shapes" }).click();
+  await page.getByRole("button", { name: "Add C, -1 3 2 0 1 0" }).click();
+  await page.getByRole("button", { name: "Close chord library" }).click();
   await page.getByRole("button", { name: "Share", exact: true }).click();
   await expect(page.getByRole("tooltip")).toHaveText("Copied");
   await expect(page.locator(".share-status")).not.toContainText("Link copied.");
@@ -74,6 +81,7 @@ test("pasted legacy link opens locally and invalid paste leaves library untouche
   await page.getByRole("button", { name: "Open song" }).click();
   await expect(page.getByLabel("Song name", { exact: true })).toHaveValue("Pasted song");
   expect(new URL(page.url()).pathname).toMatch(/\/songs\/[^/]+$/);
+  expect(await page.evaluate(() => localStorage.getItem("mychords.library.v1"))).toBeNull();
   const before = await page.evaluate(() => localStorage.getItem("mychords.library.v1"));
   await page.getByRole("button", { name: "MyChords home" }).click();
   await page.getByRole("button", { name: "Open shared link" }).click();
@@ -84,7 +92,7 @@ test("pasted legacy link opens locally and invalid paste leaves library untouche
 });
 
 test("installed launch imports directly and a failed save leaves a retryable draft", async ({ page }) => {
-  const payload = btoa(JSON.stringify({ version: 1, name: "App launch", sections: [] })).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  const payload = btoa(JSON.stringify({ version: 1, name: "App launch", sections: chordSections })).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
   await page.addInitScript(() => {
     const original = window.matchMedia.bind(window);
     window.matchMedia = (query: string) => query === "(display-mode: standalone)" ? { matches: true, media: query, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false, onchange: null } : original(query);
@@ -112,7 +120,7 @@ test("handoff shows a selectable link when copying fails", async ({ page }) => {
 });
 
 test("new song editor imports a shared link and removes its untouched starter", async ({ page }) => {
-  const encoded = btoa(JSON.stringify({ version: 1, name: "From a link", sections: [] })).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  const encoded = btoa(JSON.stringify({ version: 1, name: "From a link", sections: chordSections })).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
   await page.goto("/");
   await page.getByRole("button", { name: "New song", exact: true }).first().click();
   const input = page.getByRole("textbox", { name: "Open a shared song link" });
@@ -127,7 +135,7 @@ test("new song editor imports a shared link and removes its untouched starter", 
 });
 
 test("invalid editor link preserves the starter and edited starters remain saved", async ({ page }) => {
-  const encoded = btoa(JSON.stringify({ version: 1, name: "Imported", sections: [] })).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  const encoded = btoa(JSON.stringify({ version: 1, name: "Imported", sections: chordSections })).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
   await page.goto("/");
   await page.getByRole("button", { name: "New song", exact: true }).first().click();
   const input = page.getByRole("textbox", { name: "Open a shared song link" });
@@ -137,17 +145,27 @@ test("invalid editor link preserves the starter and edited starters remain saved
   await expect(page.getByRole("alert")).toContainText("invalid");
   expect(await page.evaluate(() => localStorage.getItem("mychords.library.v1"))).toBe(before);
   await page.getByLabel("Song name", { exact: true }).fill("My own idea");
+  await page.getByRole("button", { name: "Add chord" }).click();
+  await page.getByRole("combobox", { name: "Search chords" }).fill("C");
+  await page.getByRole("option", { name: "C 7 shapes" }).click();
+  await page.getByRole("button", { name: "Add C, -1 3 2 0 1 0" }).click();
+  await page.getByRole("button", { name: "Close chord library" }).click();
   await input.fill("https://example.test/?song=" + encoded);
   await page.getByRole("button", { name: "Open song", exact: true }).click();
   const songs = await page.evaluate(() => JSON.parse(localStorage.getItem("mychords.library.v1")!).songs);
   expect(songs.map((song: { name: string }) => song.name)).toEqual(["Imported", "My own idea"]);
 });
 
-test("failed editor import keeps the new draft and retries the atomic replacement", async ({ page }) => {
-  const encoded = btoa(JSON.stringify({ version: 1, name: "Retry import", sections: [] })).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+test("failed editor import keeps the new draft and retries without losing the edited starter", async ({ page }) => {
+  const encoded = btoa(JSON.stringify({ version: 1, name: "Retry import", sections: chordSections })).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
   await page.goto("/");
   await page.getByRole("button", { name: "New song", exact: true }).first().click();
   const starterId = new URL(page.url()).pathname.split("/").pop();
+  await page.getByRole("button", { name: "Add chord" }).click();
+  await page.getByRole("combobox", { name: "Search chords" }).fill("C");
+  await page.getByRole("option", { name: "C 7 shapes" }).click();
+  await page.getByRole("button", { name: "Add C, -1 3 2 0 1 0" }).click();
+  await page.getByRole("button", { name: "Close chord library" }).click();
   await page.evaluate(() => {
     const original = Storage.prototype.setItem;
     let fail = true;
@@ -163,5 +181,7 @@ test("failed editor import keeps the new draft and retries the atomic replacemen
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("mychords.library.v1")!).songs[0].id)).toBe(starterId);
   await page.getByRole("button", { name: "Retry saving" }).click();
   const songs = await page.evaluate(() => JSON.parse(localStorage.getItem("mychords.library.v1")!).songs);
-  expect(songs.map((song: { name: string }) => song.name)).toEqual(["Retry import"]);
+  expect(songs).toHaveLength(2);
+  expect(songs[0].name).toBe("Retry import");
+  expect(songs[1].id).toBe(starterId);
 });

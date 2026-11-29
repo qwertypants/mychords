@@ -3,31 +3,54 @@ import type { Library, Song } from "./types";
 import { readLibrary, writeLibrary, browserStorage } from "./storage";
 import { newSong, addSection } from "./commands";
 import { readSharedSong } from "./share";
+
+function hasChords(song: Song): boolean {
+  return song.sections.some((section) => section.chords.length > 0);
+}
+
+function withoutChordlessSongs(library: Library): Library {
+  return { ...library, songs: library.songs.filter(hasChords) };
+}
+
 export function useSongLibrary(routeId: string | null, onImport: (song: Song) => void) {
   const [initial, setInitial] = useState(() => readLibrary(browserStorage));
   const [library, setLibrary] = useState<Library>(() =>
-    initial.kind === "ok" ? initial.library : { version: 1, songs: [] },
+    initial.kind === "ok" ? withoutChordlessSongs(initial.library) : { version: 1, songs: [] },
   );
   const [draft, setDraft] = useState<Song | null>(() =>
     initial.kind === "ok" && routeId
-      ? structuredClone(initial.library.songs.find((song) => song.id === routeId) ?? null)
+      ? structuredClone(initial.library.songs.find((song) => song.id === routeId && hasChords(song)) ?? null)
       : null,
   );
   const [dirty, setDirty] = useState(false);
+  const [cleanupPending, setCleanupPending] = useState(() =>
+    initial.kind === "ok" && initial.library.songs.some((song) => !hasChords(song)),
+  );
   const [storageError, setStorageError] = useState<string | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
   const [sharedLink, setSharedLink] = useState<{ url: string; name: string } | null>(null);
   const handledShare = useRef(false);
   const pendingReplacement = useRef<string | null>(null);
   const saveDraft = useCallback((song = draft): boolean => {
-    if (!song || initial.kind === "error") return false;
-    const kept = library.songs.filter((s) => s.id !== pendingReplacement.current);
+    if (initial.kind === "error" || (!song && !cleanupPending)) return false;
+    const chordful = song ? hasChords(song) : false;
+    const kept = library.songs.filter((s) =>
+      s.id !== pendingReplacement.current && (chordful || s.id !== song?.id),
+    );
     const next: Library = {
       version: 1,
-      songs: kept.some((s) => s.id === song.id)
-        ? kept.map((s) => (s.id === song.id ? song : s))
-        : [song, ...kept],
+      songs: song && chordful
+        ? kept.some((s) => s.id === song.id)
+          ? kept.map((s) => (s.id === song.id ? song : s))
+          : [song, ...kept]
+        : kept,
     };
+    if (!cleanupPending && !chordful && next.songs.length === library.songs.length) {
+      setDirty(false);
+      setStorageError(null);
+      pendingReplacement.current = null;
+      return true;
+    }
     const saved = writeLibrary(browserStorage, next);
     if (!saved.ok) {
       setDirty(true);
@@ -35,11 +58,24 @@ export function useSongLibrary(routeId: string | null, onImport: (song: Song) =>
       return false;
     }
     setLibrary(next);
+    setCleanupPending(false);
     pendingReplacement.current = null;
     setDirty(false);
     setStorageError(null);
     return true;
-  }, [draft, initial.kind, library]);
+  }, [cleanupPending, draft, initial.kind, library]);
+  useEffect(() => {
+    if (!cleanupPending) return;
+    const result = writeLibrary(browserStorage, library);
+    if (result.ok) {
+      // Storage cleanup completes after the first render so reading remains side-effect free.
+      // eslint-disable-next-line react/set-state-in-effect
+      setCleanupPending(false);
+    } else {
+      // eslint-disable-next-line react/set-state-in-effect
+      setStorageError(result.message);
+    }
+  }, [cleanupPending, library]);
   useEffect(() => {
     if (initial.kind === "error" || handledShare.current) return;
     handledShare.current = true;
@@ -94,7 +130,8 @@ export function useSongLibrary(routeId: string | null, onImport: (song: Song) =>
     const result = readLibrary(browserStorage);
     setInitial(result);
     if (result.kind === "ok") {
-      setLibrary(result.library);
+      setLibrary(withoutChordlessSongs(result.library));
+      setCleanupPending(result.library.songs.some((song) => !hasChords(song)));
       setStorageError(null);
     }
   }
@@ -104,6 +141,7 @@ export function useSongLibrary(routeId: string | null, onImport: (song: Song) =>
     if (result.ok) {
       setInitial({ kind: "ok", library: empty });
       setLibrary(empty);
+      setCleanupPending(false);
     } else setStorageError(result.message);
   }
   function deleteSong(id: string): boolean {
@@ -117,6 +155,7 @@ export function useSongLibrary(routeId: string | null, onImport: (song: Song) =>
       return false;
     }
     setLibrary(next);
+    setCleanupPending(false);
     if (draft?.id === id) setDraft(null);
     setDirty(false);
     setStorageError(null);
@@ -145,7 +184,6 @@ export function useSongLibrary(routeId: string | null, onImport: (song: Song) =>
       pendingReplacement.current = null;
       const song = addSection(newSong(), "Verse");
       setDraft(song);
-      saveDraft(song);
       return song;
     },
     closeDraft: () => {
