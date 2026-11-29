@@ -3,6 +3,7 @@ import { BookOpen, CircleQuestionMark, Repeat2, Sparkles } from "lucide-react";
 import gsap from "gsap";
 import { useMotion } from "../motion";
 import type { Voicing } from "../chords/types";
+import { useFitText } from "../chords/useFitText";
 
 export type QuickAction = "repeat" | "random" | "complement";
 
@@ -14,6 +15,7 @@ export function AddChordActions({ previous, hasSongChords, onQuickAdd, onLibrary
   insertBefore: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const name = useFitText<HTMLSpanElement>(previous?.label ?? "");
   const [feedback, setFeedback] = useState<{ action: QuickAction; sequence: number } | null>(null);
   useMotion(root, feedback, element => {
     if (!feedback) return;
@@ -34,7 +36,7 @@ export function AddChordActions({ previous, hasSongChords, onQuickAdd, onLibrary
       <div className="add-chord-options">
         {previous && <button type="button" data-action="repeat" aria-label={`Repeat last chord, ${previous.label}`}
           title={`Repeat ${previous.label}`} onClick={event => add("repeat", event.currentTarget)}>
-          <Repeat2 size={20} aria-hidden="true" /><span>{previous.label}</span>
+          <Repeat2 size={20} aria-hidden="true" /><span ref={name}>{previous.label}</span>
         </button>}
         {hasSongChords && <button type="button" data-action="random" aria-label="Add random chord from song"
           title="Add random chord from song" onClick={event => add("random", event.currentTarget)}>

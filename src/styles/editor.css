@@ -252,7 +252,7 @@
 }
 .song-chord-name h3 {
   font: 700 26px var(--display);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
   min-width: 0;
 }
 .song-chord .chord-diagram {
@@ -384,6 +384,11 @@
 }
 .add-chord-options button:last-child:nth-child(odd) {
   grid-column: 1 / -1;
+}
+.add-chord-options button > span {
+  display: block;
+  width: 100%;
+  white-space: nowrap;
 }
 .add-chord-options button:is(:hover, :focus-visible) {
   background: var(--play-surface);

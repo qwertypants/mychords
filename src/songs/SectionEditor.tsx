@@ -23,6 +23,7 @@ import { useMotion, useViewEntrance } from "../motion";
 import gsap from "gsap";
 import { AddChordActions } from "./AddChordActions";
 import type { QuickAction } from "./AddChordActions";
+import { useFitText } from "../chords/useFitText";
 type Props = {
   section: Section;
   index: number;
@@ -85,6 +86,7 @@ function ChordCard({
     });
   });
   const voicing = getVoicing(entry.voicingId);
+  const name = useFitText<HTMLHeadingElement>(voicing?.label ?? "");
   if (!voicing) return null;
   const shapes = shapesByChord.get(`${voicing.root}:${voicing.suffix}`) ?? [voicing];
   const shapeIndex = shapes.findIndex((shape) => shape.id === voicing.id);
@@ -100,7 +102,7 @@ function ChordCard({
     >
       <span className="motion-card-edge" aria-hidden="true" />
       <div className="song-chord-name">
-        <h3>{voicing.label}</h3>
+        <h3 ref={name}>{voicing.label}</h3>
         <div className="song-chord-tools">
           <button
             type="button"
