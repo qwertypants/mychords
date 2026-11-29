@@ -44,7 +44,7 @@ export function StickyStrumSpeed({ children }: { children: ReactNode }) {
     <div ref={sentinel} className="strum-speed-sentinel" aria-hidden="true" />
     <div ref={container} className={`song-speed-sticky${stuck ? " is-stuck" : ""}`}
       style={{ minHeight: expandedHeight || undefined }}>
-      <div ref={control} className="song-speed-control">{children}</div>
+      <div ref={control} className={`song-speed-control${stuck ? " compact-speed-control" : ""}`}>{children}</div>
     </div>
   </>;
 }

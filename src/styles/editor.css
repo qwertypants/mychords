@@ -31,22 +31,22 @@
   font: 500 13px var(--display);
 }
 .song-play-all:hover { background: var(--tab-hover); }
-.song-speed-sticky.is-stuck .song-speed-control {
+.compact-speed-control {
   width: max-content;
   padding: 4px;
   border: 1px solid var(--control-border);
   border-radius: 8px;
   background: var(--surface);
 }
-.song-speed-sticky.is-stuck .strum-speed legend {
+.compact-speed-control .strum-speed legend {
   display: none;
 }
-.song-speed-sticky.is-stuck .icon-options-row {
+.compact-speed-control .icon-options-row {
   grid-auto-columns: 44px;
   gap: 4px;
 }
-.song-speed-sticky.is-stuck .strum-speed-label { display: none; }
-.song-speed-sticky.is-stuck .strum-speed-icon { display: block; }
+.compact-speed-control .strum-speed-label { display: none; }
+.compact-speed-control .strum-speed-icon { display: block; }
 .song-speed-sticky.is-stuck .song-play-all { width: 44px; padding: 6px; }
 .song-speed-sticky.is-stuck .song-play-all span { display: none; }
 .editor-breadcrumb {

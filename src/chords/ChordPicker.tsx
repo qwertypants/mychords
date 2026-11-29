@@ -240,7 +240,10 @@ export function ChordPicker({
           <X size={21} />
         </button>
       </header>
-      <div className={`picker-menu-stack${menusHidden ? " is-hidden" : ""}`} inert={menusHidden || expanded !== null}>
+      {menusHidden && expanded === null && strumSpeedControl && <div className="picker-speed-sticky">
+        <div className="compact-speed-control">{strumSpeedControl}</div>
+      </div>}
+      <div className={`picker-menu-stack${menusHidden ? " is-hidden" : ""}`} inert={menusHidden || expanded !== null} aria-hidden={menusHidden}>
       <div className="picker-menu-content">
       <div className="picker-search-toolbar">
         <button

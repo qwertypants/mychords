@@ -4,6 +4,7 @@
 .picker-search-toolbar #picker-search-controls[hidden] { display: none; }
 #picker-search-controls { padding-top: 4px; }
 .picker-scroll { overflow-y: auto; min-height: 0; flex: 1 1 auto; overscroll-behavior-y: contain; }
+.picker-speed-sticky { flex: 0 0 auto; padding: 4px 16px; }
 .picker-filter-toggle { position: relative; z-index: 6; min-height: 44px; margin-bottom: 0; }
 .picker-filters { max-height: 40dvh; overflow-y: auto; overscroll-behavior-y: contain; }
 .picker-filters[hidden] { display: none; }
