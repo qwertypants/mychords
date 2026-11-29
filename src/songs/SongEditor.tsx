@@ -5,10 +5,10 @@ import type { Voicing } from "../chords/types";
 import type { PlaybackState, PreviewItem } from "../audio/guitar";
 import { songPreview } from "./preview";
 import { SectionEditor } from "./SectionEditor";
+import { SongChordDnd } from "./SongChordDnd";
 import { StickyStrumSpeed } from "./StickyStrumSpeed";
 import {
   addSection,
-  moveChord,
   replaceChordVoicing,
   renameSong,
   renameSection,
@@ -187,8 +187,8 @@ export function SongEditor({
           <span>{playingSong ? "Stop" : "Play all"}</span>
         </button>
       </StickyStrumSpeed>}
-      <div className="sections">
-        {song.sections.map((section, i) => (
+      <SongChordDnd song={song} onChange={onChange}>
+        {dropTarget => song.sections.map((section, i) => (
           <SectionEditor
             key={section.id}
             section={section}
@@ -202,16 +202,14 @@ export function SongEditor({
             playing={playbackTarget?.kind === "section" && playbackTarget.id === section.id && playing}
             onStop={stop}
             onPlay={() => { setPlaybackTarget({ kind: "section", id: section.id }); onPlay(songPreview(song, section.id)); }}
-            onMove={(id, index) =>
-              onChange(moveChord(song, section.id, id, index))
-            }
+            dropTarget={dropTarget}
             onChangeVoicing={(id, voicingId) =>
               onChange(replaceChordVoicing(song, section.id, id, voicingId))
             }
             onRemoveChord={(id) => onRemoveChord(section.id, id)}
           />
         ))}
-      </div>
+      </SongChordDnd>
       <button
         className="add-section-button"
         onClick={() =>
@@ -235,7 +233,7 @@ export function SongEditor({
         </form>
       )}
       <p className="editor-note">
-        A place for your chord ideas. Drag the handles to rearrange chords; use
+        A place for your chord ideas. Drag the handles to rearrange chords or move them between sections; use
         the arrows to try other shapes.
       </p>
     </main>

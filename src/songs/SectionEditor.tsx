@@ -1,19 +1,7 @@
-import { useRef, useState } from "react";
-import {
-  DndContext,
-  PointerSensor,
-  TouchSensor,
-  KeyboardSensor,
-  useSensor,
-  useSensors,
-  closestCenter,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  useSortable,
-  rectSortingStrategy,
-  sortableKeyboardCoordinates,
-} from "@dnd-kit/sortable";
+import { useRef } from "react";
+import { useDroppable } from "@dnd-kit/core";
+import { SortableContext, useSortable, rectSortingStrategy } from "@dnd-kit/sortable";
+import type { ChordDropTarget } from "./SongChordDnd";
 import { CSS } from "@dnd-kit/utilities";
 import {
   Square,
@@ -44,7 +32,7 @@ type Props = {
   onPlay: () => void;
   playing: boolean;
   onStop: () => void;
-  onMove: (id: string, index: number) => void;
+  dropTarget: ChordDropTarget | null;
   onChangeVoicing: (id: string, voicingId: string) => void;
   onRemoveChord: (id: string) => void;
 };
@@ -57,6 +45,7 @@ function ChordCard({
   active,
   strumInterval,
   onSelectShape,
+  insertBefore,
   onRemove,
   onHear,
 }: {
@@ -65,6 +54,7 @@ function ChordCard({
   active: boolean;
   strumInterval?: number;
   onSelectShape: (voicingId: string) => void;
+  insertBefore: boolean;
   onRemove: () => void;
   onHear: Props["onHear"];
 }) {
@@ -72,6 +62,7 @@ function ChordCard({
     attributes,
     listeners,
     setNodeRef,
+    setActivatorNodeRef,
     transform,
     transition,
     isDragging,
@@ -85,8 +76,8 @@ function ChordCard({
   return (
     <article
       ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`song-chord ${active ? "is-playing" : ""} ${isDragging ? "is-dragging" : ""}`}
+      style={{ transform: isDragging ? undefined : CSS.Transform.toString(transform), transition }}
+      className={`song-chord ${active ? "is-playing" : ""} ${isDragging ? "is-dragging" : ""} ${insertBefore ? "drop-before" : ""}`}
       data-entry-id={entry.id}
       data-voicing={voicing.id}
     >
@@ -94,6 +85,7 @@ function ChordCard({
       <div className="song-chord-name">
         <h3>{voicing.label}</h3>
         <button
+          ref={setActivatorNodeRef}
           className="drag-handle icon-button"
           {...attributes}
           {...listeners}
@@ -155,34 +147,17 @@ export function SectionEditor({
   onPlay,
   playing,
   onStop,
-  onMove,
+  dropTarget,
   onChangeVoicing,
   onRemoveChord,
 }: Props) {
   const sectionElement = useRef<HTMLElement>(null);
   useViewEntrance(sectionElement);
-  const [announcement, setAnnouncement] = useState("");
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, {
-      activationConstraint: { delay: 180, tolerance: 7 },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
-  );
-  function move(id: string, target: number) {
-    const v = getVoicing(
-      section.chords.find((c) => c.id === id)?.voicingId ?? "",
-    );
-    onMove(id, target);
-    setAnnouncement(
-      `Moved ${v?.label ?? "chord"} to position ${target + 1} of ${section.chords.length} in ${section.name}.`,
-    );
-  }
+  const { setNodeRef: setDropRef } = useDroppable({ id: `section:${section.id}` });
+  const isDestination = dropTarget?.sectionId === section.id;
   return (
     <section
-      ref={sectionElement}
+      ref={(node) => { sectionElement.current = node; setDropRef(node); }}
       className="song-section"
       aria-label={`Section ${section.name || index + 1}`}
     >
@@ -215,51 +190,37 @@ export function SectionEditor({
           </button>
         </div>
       </header>
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragEnd={({ active, over }) => {
-          if (over && active.id !== over.id)
-            move(
-              String(active.id),
-              section.chords.findIndex((c) => c.id === over.id),
-            );
-        }}
+      <SortableContext
+        items={section.chords.map((c) => c.id)}
+        strategy={rectSortingStrategy}
       >
-        <SortableContext
-          items={section.chords.map((c) => c.id)}
-          strategy={rectSortingStrategy}
-        >
-          <div className="section-chords" data-motion-entrance>
-            {section.chords.map((entry, i) => (
-              <ChordCard
-                key={entry.id}
-                entry={entry}
-                index={i}
-                active={activeEntryId === previewEntryId("song", entry.id)}
-                strumInterval={strumInterval}
-                onSelectShape={(voicingId) => onChangeVoicing(entry.id, voicingId)}
-                onRemove={() => onRemoveChord(entry.id)}
-                onHear={onHear}
-              />
-            ))}
-            <button
-              className="add-chord-button"
-              onClick={(e) => {
-                e.currentTarget.focus();
-                onAdd();
-              }}
-              aria-label="Add chord"
-            >
-              <Plus size={17} aria-hidden="true" />
-              Add chord
-            </button>
-          </div>
-        </SortableContext>
-      </DndContext>
-      <span className="sr-only" role="status">
-        {announcement}
-      </span>
+        <div className={`section-chords ${isDestination ? "is-drop-target" : ""}`} data-motion-entrance>
+          {section.chords.map((entry, i) => (
+            <ChordCard
+              key={entry.id}
+              entry={entry}
+              index={i}
+              insertBefore={isDestination && dropTarget.index === i}
+              active={activeEntryId === previewEntryId("song", entry.id)}
+              strumInterval={strumInterval}
+              onSelectShape={(voicingId) => onChangeVoicing(entry.id, voicingId)}
+              onRemove={() => onRemoveChord(entry.id)}
+              onHear={onHear}
+            />
+          ))}
+          <button
+            className={`add-chord-button ${isDestination && dropTarget.index === section.chords.length ? "drop-before" : ""}`}
+            onClick={(e) => {
+              e.currentTarget.focus();
+              onAdd();
+            }}
+            aria-label="Add chord"
+          >
+            <Plus size={17} aria-hidden="true" />
+            Add chord
+          </button>
+        </div>
+      </SortableContext>
     </section>
   );
 }

@@ -168,19 +168,23 @@ export function moveChord(
   song: Song,
   sectionId: string,
   entryId: string,
+  destinationId: string,
   targetIndex: number,
 ): Song {
-  const section = song.sections.find((s) => s.id === sectionId);
-  if (!section || !section.chords.some((c) => c.id === entryId)) return song;
-  return editSection(song, sectionId, (s) => {
-    const chords = [...s.chords];
-    const [entry] = chords.splice(
-      chords.findIndex((c) => c.id === entryId),
-      1,
-    );
-    chords.splice(Math.max(0, Math.min(chords.length, targetIndex)), 0, entry);
-    return { ...s, chords };
-  });
+  const source = song.sections.find((s) => s.id === sectionId);
+  const destination = song.sections.find((s) => s.id === destinationId);
+  const entry = source?.chords.find((c) => c.id === entryId);
+  if (!source || !destination || !entry) return song;
+  const remaining = source.chords.filter((c) => c.id !== entryId);
+  const chords = source === destination ? remaining : [...destination.chords];
+  const index = Math.max(0, Math.min(chords.length, targetIndex));
+  if (source === destination && source.chords.indexOf(entry) === index) return song;
+  chords.splice(index, 0, entry);
+  return stamp(song, song.sections.map((section) => {
+    if (section.id === destinationId) return { ...section, chords };
+    if (section.id === sectionId) return { ...section, chords: remaining };
+    return section;
+  }));
 }
 export function replaceChordVoicing(
   song: Song,

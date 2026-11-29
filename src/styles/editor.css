@@ -223,8 +223,7 @@
 }
 .song-chord.is-dragging {
   z-index: 3;
-  opacity: 0.85;
-  box-shadow: 0 7px 18px var(--drag-shadow);
+  opacity: 0.3;
 }
 .drag-handle {
   cursor: grab;
@@ -400,3 +399,26 @@
 .chord-diagram [role="button"]:focus-visible .strum-ring { opacity: 1; }
 .chord-diagram [role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .chord-diagram [role="button"]:is(:hover, :focus-visible) .tone-open { fill: var(--finger-text); }
+
+.section-chords.is-drop-target {
+  outline: 2px solid var(--accent);
+  outline-offset: 5px;
+  border-radius: 8px;
+}
+.drop-before::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -8px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.add-chord-button.drop-before {
+  position: relative;
+}
+.chord-drag-overlay {
+  height: 100%;
+  box-shadow: 0 7px 18px var(--drag-shadow);
+  border-color: var(--accent);
+  pointer-events: none;
+}
