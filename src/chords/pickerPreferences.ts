@@ -2,12 +2,13 @@ import { catalog, roots } from "./catalog";
 import { extraCategories, primaryCategories, type Category } from "./browse";
 
 const KEY = "mychords.pickerOptions.v1";
-const categories: readonly string[] = [...primaryCategories, ...extraCategories];
+export type SelectedCategory = Exclude<Category, "All">;
+const categories = [...primaryCategories, ...extraCategories].filter((category): category is SelectedCategory => category !== "All");
 const regions = ["all", "0", "5", "10", "15"];
 
 export type PickerPreferences = {
   root: string;
-  category: Category;
+  categories: SelectedCategory[];
   region: string;
   text: string;
   selectedGroupId: string | null;
@@ -18,7 +19,7 @@ export type PickerPreferences = {
 export function readPickerPreferences(): PickerPreferences {
   const defaults: PickerPreferences = {
     root: "C",
-    category: "All",
+    categories: [],
     region: "all",
     text: "",
     selectedGroupId: null,
@@ -34,7 +35,9 @@ export function readPickerPreferences(): PickerPreferences {
     const text = typeof value.text === "string" && value.text.length <= 200 ? value.text : "";
     return {
       root: typeof value.root === "string" && (value.root === "" || roots.includes(value.root)) ? value.root : defaults.root,
-      category: typeof value.category === "string" && categories.includes(value.category) ? value.category as Category : defaults.category,
+      categories: categories.filter(category => Array.isArray(value.categories)
+        ? value.categories.includes(category)
+        : value.category === category),
       region: typeof value.region === "string" && regions.includes(value.region) ? value.region : defaults.region,
       text,
       selectedGroupId: text && typeof value.selectedGroupId === "string" && catalog.some(v => `${v.root}:${v.suffix}` === value.selectedGroupId) ? value.selectedGroupId : null,

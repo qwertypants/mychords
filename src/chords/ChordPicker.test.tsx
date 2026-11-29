@@ -174,3 +174,90 @@ test("a card root opens replacement mode without inherited search or fret restri
   fireEvent.click(screen.getAllByRole("button", { name: /^Replace D,/ })[0]);
   expect(replace).toHaveBeenCalledWith(expect.objectContaining({ root: "D", label: "D" }));
 });
+
+test("combines chord types and toggles back to All", () => {
+  render(<ChordPicker onHear={() => {}} onAdd={() => true} onClose={() => {}} sectionName="Verse" activeEntryId={null} />);
+  const major = screen.getByRole("button", { name: "Major" });
+  const minor = screen.getByRole("button", { name: "Minor" });
+  const all = within(screen.getByRole("group", { name: "Chord categories" })).getByRole("button", { name: "All" });
+  fireEvent.click(major);
+  fireEvent.click(minor);
+  expect(major).toHaveAttribute("aria-pressed", "true");
+  expect(minor).toHaveAttribute("aria-pressed", "true");
+  expect(all).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByLabelText("Selected chord options")).toHaveTextContent("Type Major");
+  expect(screen.getByLabelText("Selected chord options")).toHaveTextContent("Type Minor");
+  while (screen.queryByRole("button", { name: "Show more chords" })) fireEvent.click(screen.getByRole("button", { name: "Show more chords" }));
+  expect(screen.getByRole("button", { name: /^Shapes for C, / })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /^Shapes for Cm, / })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Shapes for C7, / })).not.toBeInTheDocument();
+  fireEvent.click(major);
+  while (screen.queryByRole("button", { name: "Show more chords" })) fireEvent.click(screen.getByRole("button", { name: "Show more chords" }));
+  expect(screen.queryByRole("button", { name: /^Shapes for C, / })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /^Shapes for Cm, / })).toBeInTheDocument();
+  fireEvent.click(minor);
+  expect(all).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(major);
+  fireEvent.click(minor);
+  fireEvent.click(all);
+  expect(major).toHaveAttribute("aria-pressed", "false");
+  expect(minor).toHaveAttribute("aria-pressed", "false");
+});
+
+test("More preserves combined selections when collapsed and reopened with the picker", () => {
+  const props = { onHear: () => {}, onAdd: () => true, onClose: () => {}, sectionName: "Verse", activeEntryId: null };
+  const first = render(<ChordPicker {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Major" }));
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sevenths" }));
+  fireEvent.click(screen.getByRole("button", { name: "Diminished" }));
+  while (screen.queryByRole("button", { name: "Show more chords" })) fireEvent.click(screen.getByRole("button", { name: "Show more chords" }));
+  expect(screen.getAllByRole("button", { name: /^Shapes for Cmaj7, / })).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
+  expect(screen.queryByRole("group", { name: "More chord categories" })).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Selected chord options")).toHaveTextContent("Type Diminished");
+  first.unmount();
+  render(<ChordPicker {...props} />);
+  expect(screen.getByRole("button", { name: "Major" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Sevenths" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
+  expect(screen.getByRole("button", { name: "Diminished" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("combined types respect root, fret range, and search restrictions", () => {
+  render(<ChordPicker onHear={() => {}} onAdd={() => true} onClose={() => {}} sectionName="Verse" activeEntryId={null} />);
+  fireEvent.click(screen.getByRole("button", { name: "Major" }));
+  fireEvent.click(screen.getByRole("button", { name: "Minor" }));
+  fireEvent.click(screen.getByRole("button", { name: "D" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Frets 5–9" }));
+  while (screen.queryByRole("button", { name: "Show more chords" })) fireEvent.click(screen.getByRole("button", { name: "Show more chords" }));
+  const cards = Array.from(document.querySelectorAll(".picker-results [data-voicing]"));
+  expect(cards.length).toBeGreaterThan(1);
+  for (const card of cards) {
+    const voicing = catalog.find(v => v.id === card.getAttribute("data-voicing"))!;
+    expect(voicing.root).toBe("D");
+    const frets = voicing.frets.filter(fret => fret > 0);
+    expect(Math.min(...frets)).toBeGreaterThanOrEqual(5);
+    expect(Math.min(...frets)).toBeLessThanOrEqual(9);
+  }
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "D7" } });
+  expect(screen.getByRole("button", { name: "Major" })).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByRole("button", { name: "Minor" })).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByRole("radio", { name: "Whole neck" })).toBeChecked();
+  fireEvent.click(screen.getByText("D7", { selector: ".chord-suggestions span" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sevenths" }));
+  expect(screen.getByRole("combobox")).toHaveValue("");
+  expect(screen.queryByText("No matching chords.")).not.toBeInTheDocument();
+});
+
+test("selected types remain removable when a search has no matching chords", () => {
+  localStorage.setItem("mychords.pickerOptions.v1", JSON.stringify({ categories: ["Major", "Minor"], text: "no-such-chord" }));
+  render(<ChordPicker onHear={() => {}} onAdd={() => true} onClose={() => {}} sectionName="Verse" activeEntryId={null} />);
+  const major = screen.getByRole("button", { name: "Major" });
+  expect(major).toBeEnabled();
+  fireEvent.click(major);
+  expect(major).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+  expect(within(screen.getByRole("group", { name: "Chord categories" })).getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("combobox")).toHaveValue("");
+});

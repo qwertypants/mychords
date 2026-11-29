@@ -1,0 +1,38 @@
+import { test, expect } from "@playwright/test";
+import { activate } from "./activate";
+
+test("combines chord families and restores them after reopening", async ({ page }) => {
+  await page.goto("/");
+  await activate(page.getByRole("button", { name: "New song", exact: true }).filter({ visible: true }).first());
+  await activate(page.getByRole("button", { name: "Add chord", exact: true }).first());
+  const search = page.getByRole("button", { name: "Search & notes" });
+  await activate(search);
+  const filters = page.getByRole("button", { name: "Filters", exact: true });
+  if (await filters.getAttribute("aria-expanded") === "false") await activate(filters);
+  const major = page.getByRole("button", { name: "Major", exact: true });
+  const minor = page.getByRole("button", { name: "Minor", exact: true });
+  await activate(major);
+  await activate(minor);
+  await expect(major).toHaveAttribute("aria-pressed", "true");
+  await expect(minor).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Selected chord options")).toContainText("Type Major");
+  await expect(page.getByLabel("Selected chord options")).toContainText("Type Minor");
+  await page.screenshot({ path: test.info().outputPath("combined-filters.png") });
+  await activate(page.getByRole("button", { name: "Close chord library" }));
+  await activate(page.getByRole("button", { name: "Add chord", exact: true }).first());
+  await expect(major).toHaveAttribute("aria-pressed", "true");
+  await expect(minor).toHaveAttribute("aria-pressed", "true");
+  await activate(search);
+  await activate(page.getByRole("radio", { name: "Frets 5–9" }));
+  await activate(page.getByRole("button", { name: "More", exact: true }));
+  await activate(page.getByRole("button", { name: "Diminished", exact: true }));
+  await activate(page.getByRole("button", { name: "More", exact: true }));
+  await expect(page.getByLabel("Selected chord options")).toContainText("Type Diminished");
+  await activate(page.getByRole("button", { name: "More", exact: true }));
+  await expect(page.getByRole("button", { name: "Diminished", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await activate(page.getByRole("group", { name: "Chord categories", exact: true }).getByRole("button", { name: "All", exact: true }));
+  await expect(major).toHaveAttribute("aria-pressed", "false");
+  await expect(minor).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("button", { name: "Diminished", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("radio", { name: "Frets 5–9" })).toBeChecked();
+});

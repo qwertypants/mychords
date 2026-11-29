@@ -12,7 +12,7 @@ import { NeckPositionSelect } from "./NeckPositionSelect";
 import { ChordGroups } from "./ChordGroups";
 import type { Voicing } from "./types";
 import { useMotion } from "../motion";
-import { readPickerPreferences, writePickerPreferences } from "./pickerPreferences";
+import { readPickerPreferences, writePickerPreferences, type SelectedCategory } from "./pickerPreferences";
 
 type ChordAddition = { voicingId: string };
 
@@ -57,12 +57,12 @@ export function ChordPicker({
   const [initial] = useState(() => {
     const saved = readPickerPreferences();
     return initialRoot === undefined ? saved : {
-      ...saved, root: initialRoot, category: "All" as const, region: "all",
+      ...saved, root: initialRoot, categories: [], region: "all",
       text: "", selectedGroupId: null,
     };
   });
   const [root, setRoot] = useState(initial.root);
-  const [category, setCategory] = useState<Category>(initial.category);
+  const [categories, setCategories] = useState<SelectedCategory[]>(initial.categories);
   const [more, setMore] = useState(initial.more);
   const [filtersExpanded, setFiltersExpanded] = useState(initial.filtersExpanded);
   const [searchExpanded, setSearchExpanded] = useState(true);
@@ -82,7 +82,7 @@ export function ChordPicker({
   const [added, setAdded] = useState<ChordAddition | null>(null);
   const selectedOptions = [
     selectedGroupId ? { key: "chord", label: `Chord ${text}` } : root ? { key: "root", label: `Root ${root}` } : null,
-    category !== "All" ? { key: "category", label: `Type ${category}` } : null,
+    ...categories.map(category => ({ key: `category-${category}`, label: `Type ${category}` })),
     region !== "all" ? { key: "region", label: `Frets ${region}–${region === "0" ? "4" : region === "5" ? "9" : region === "10" ? "14" : "22"}` } : null,
   ].filter((option): option is { key: string; label: string } => option !== null);
   const hideMenus = () => {
@@ -119,8 +119,8 @@ export function ChordPicker({
     }
   };
   useEffect(() => {
-    writePickerPreferences({ root, category, region, text, selectedGroupId, more, filtersExpanded });
-  }, [root, category, region, text, selectedGroupId, more, filtersExpanded]);
+    writePickerPreferences({ root, categories, region, text, selectedGroupId, more, filtersExpanded });
+  }, [root, categories, region, text, selectedGroupId, more, filtersExpanded]);
   useEffect(() => {
     const media = window.matchMedia("(max-width: 600px), (max-height: 600px)");
     const update = () => {
@@ -187,8 +187,8 @@ export function ChordPicker({
       list.scrollTop = option.offsetTop + option.offsetHeight - list.clientHeight;
   }, [suggestionsOpen, activeSuggestion, suggestions]);
   const results = useMemo(() => available.filter(v =>
-    inCategory(v.suffix, category) && (!selectedGroupId || `${v.root}:${v.suffix}` === selectedGroupId)
-  ), [available, category, selectedGroupId]);
+    (categories.length === 0 || categories.some(category => inCategory(v.suffix, category))) && (!selectedGroupId || `${v.root}:${v.suffix}` === selectedGroupId)
+  ), [available, categories, selectedGroupId]);
   const groups = useMemo(() => groupChords(results).sort((a, b) => roots.indexOf(a.root) - roots.indexOf(b.root)), [results]);
   const filter = (fn: () => void) => {
     if (selectedGroupId) setText("");
@@ -197,11 +197,17 @@ export function ChordPicker({
     setLimit(24);
     setExpanded(null);
   };
+  const toggleCategory = (category: Category) => filter(() => {
+    setCategories(selected => category === "All" ? [] : selected.includes(category)
+      ? selected.filter(value => value !== category)
+      : [...primaryCategories, ...extraCategories].filter((value): value is SelectedCategory =>
+        value !== "All" && (value === category || selected.includes(value))));
+  });
   const selectSuggestion = (id: string, label: string) => {
     filter(() => {
       setText(label);
       setRoot("");
-      setCategory("All");
+      setCategories([]);
       setRegion("all");
     });
     setSelectedGroupId(id);
@@ -313,7 +319,7 @@ export function ChordPicker({
                 setActiveSuggestion(0);
                 if (e.target.value) {
                   setRoot("");
-                  setCategory("All");
+                  setCategories([]);
                   setRegion("all");
                 }
               })
@@ -325,7 +331,7 @@ export function ChordPicker({
             aria-label="Clear search"
             onClick={() => {
               filter(() => {
-                setRoot(""); setCategory("All"); setText(""); setRegion("all");
+                setRoot(""); setCategories([]); setText(""); setRegion("all");
               });
               setSuggestionsOpen(false);
               search.current?.focus();
@@ -366,15 +372,15 @@ export function ChordPicker({
       </div>
       <div id="picker-filter-controls" className="picker-filters" hidden={!visibleFilters}>
         <div className="category-tabs" role="group" aria-label="Chord categories">
-          {primaryCategories.map(c => <button key={c} aria-pressed={category === c}
-            disabled={c !== "All" && !available.some(v => inCategory(v.suffix, c))}
-            onClick={() => filter(() => setCategory(c))}>{c}</button>)}
-          <button aria-expanded={more || extraCategories.some(c => c === category)} aria-controls="extra-categories" onClick={() => { if (extraCategories.some(c => c === category)) filter(() => setCategory("All")); setMore(!more); }}>More</button>
+          {primaryCategories.map(c => <button key={c} aria-pressed={c === "All" ? categories.length === 0 : categories.includes(c)}
+            disabled={c !== "All" && !categories.includes(c) && !available.some(v => inCategory(v.suffix, c))}
+            onClick={() => toggleCategory(c)}>{c}</button>)}
+          <button aria-expanded={more} aria-controls="extra-categories" onClick={() => setMore(value => !value)}>More</button>
         </div>
-        {(more || extraCategories.some(c => c === category)) && <div id="extra-categories" className="category-tabs extra-categories" role="group" aria-label="More chord categories">
-          {extraCategories.map(c => <button key={c} aria-pressed={category === c}
-            disabled={!available.some(v => inCategory(v.suffix, c))}
-            onClick={() => filter(() => setCategory(c))}>{c}</button>)}
+        {more && <div id="extra-categories" className="category-tabs extra-categories" role="group" aria-label="More chord categories">
+          {extraCategories.map(c => <button key={c} aria-pressed={categories.includes(c)}
+            disabled={!categories.includes(c) && !available.some(v => inCategory(v.suffix, c))}
+            onClick={() => toggleCategory(c)}>{c}</button>)}
         </div>}
         <div className="picker-option-groups">
           <NeckPositionSelect value={region} onChange={value => filter(() => setRegion(value))} />
@@ -411,7 +417,7 @@ export function ChordPicker({
           <p className="empty-results">
             No matching chords.
             <button className="button" onClick={() => filter(() => {
-              setRoot(""); setCategory("All"); setText(""); setRegion("all");
+              setRoot(""); setCategories([]); setText(""); setRegion("all");
             })}>Reset filters</button>
           </p>
         )}
