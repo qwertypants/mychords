@@ -321,9 +321,11 @@ test("a ready update applies on a safe fresh launch", async ({ page, context, re
   await launched.goto("/mychords/");
   await expect(launched.getByText(/Close or update your other MyChords windows/)).toBeVisible();
   await page.close();
-  await launched.reload();
+  await launched.close();
+  const fresh = await context.newPage();
+  await fresh.goto("/mychords/");
   await expect.poll(async () => (await (await request.get("/__pwa-test/state")).json()).activeRelease).toBe("b");
-  await expect(launched.getByRole("button", { name: "Hear C", exact: true })).toBeVisible();
+  await expect(fresh.getByRole("button", { name: "Hear C", exact: true })).toBeVisible();
 });
 
 test("checks for updates on launch, foreground, online and every fifteen minutes", async ({ page }) => {
