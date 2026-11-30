@@ -181,17 +181,24 @@ test("combines chord types and toggles back to All", () => {
   const minor = screen.getByRole("button", { name: "Minor" });
   const all = within(screen.getByRole("group", { name: "Chord categories" })).getByRole("button", { name: "All" });
   fireEvent.click(major);
+  expect(screen.queryByRole("region", { name: /^Major \d+/ })).not.toBeInTheDocument();
   fireEvent.click(minor);
+  expect(screen.getByRole("region", { name: /^Major \d+/ })).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: /^Minor \d+/ })).toBeInTheDocument();
   expect(major).toHaveAttribute("aria-pressed", "true");
   expect(minor).toHaveAttribute("aria-pressed", "true");
   expect(all).toHaveAttribute("aria-pressed", "false");
   expect(screen.getByLabelText("Selected chord options")).toHaveTextContent("Type Major");
   expect(screen.getByLabelText("Selected chord options")).toHaveTextContent("Type Minor");
-  while (screen.queryByRole("button", { name: "Show more chords" })) fireEvent.click(screen.getByRole("button", { name: "Show more chords" }));
+  for (const category of ["Major", "Minor"]) {
+    while (screen.queryByRole("button", { name: `Show more ${category} chords` }))
+      fireEvent.click(screen.getByRole("button", { name: `Show more ${category} chords` }));
+  }
   expect(screen.getByRole("button", { name: /^Shapes for C, / })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /^Shapes for Cm, / })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /^Shapes for C7, / })).not.toBeInTheDocument();
   fireEvent.click(major);
+  expect(screen.queryByRole("region", { name: /^Minor \d+/ })).not.toBeInTheDocument();
   while (screen.queryByRole("button", { name: "Show more chords" })) fireEvent.click(screen.getByRole("button", { name: "Show more chords" }));
   expect(screen.queryByRole("button", { name: /^Shapes for C, / })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: /^Shapes for Cm, / })).toBeInTheDocument();
@@ -211,8 +218,10 @@ test("More preserves combined selections when collapsed and reopened with the pi
   fireEvent.click(screen.getByRole("button", { name: "More" }));
   fireEvent.click(screen.getByRole("button", { name: "Sevenths" }));
   fireEvent.click(screen.getByRole("button", { name: "Diminished" }));
-  while (screen.queryByRole("button", { name: "Show more chords" })) fireEvent.click(screen.getByRole("button", { name: "Show more chords" }));
-  expect(screen.getAllByRole("button", { name: /^Shapes for Cmaj7, / })).toHaveLength(1);
+  const majorSection = screen.getByRole("region", { name: /^Major \d+/ });
+  const seventhsSection = screen.getByRole("region", { name: /^Sevenths \d+/ });
+  expect(within(majorSection).getByRole("button", { name: /^Shapes for Cmaj7, / })).toBeInTheDocument();
+  expect(within(seventhsSection).getByRole("button", { name: /^Shapes for Cmaj7, / })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "More" }));
   expect(screen.queryByRole("group", { name: "More chord categories" })).not.toBeInTheDocument();
   expect(screen.getByLabelText("Selected chord options")).toHaveTextContent("Type Diminished");
@@ -222,6 +231,25 @@ test("More preserves combined selections when collapsed and reopened with the pi
   expect(screen.getByRole("button", { name: "Sevenths" })).toHaveAttribute("aria-pressed", "true");
   fireEvent.click(screen.getByRole("button", { name: "More" }));
   expect(screen.getByRole("button", { name: "Diminished" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("category sections paginate independently and open only one Shapes view for an overlapping chord", async () => {
+  render(<ChordPicker onHear={() => {}} onAdd={() => true} onClose={() => {}} sectionName="Verse" activeEntryId={null} />);
+  fireEvent.click(within(screen.getByRole("group", { name: "Chord roots" })).getByRole("button", { name: "All" }));
+  fireEvent.click(screen.getByRole("button", { name: "Major" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sevenths" }));
+  const major = screen.getByRole("region", { name: /^Major \d+/ });
+  const sevenths = screen.getByRole("region", { name: /^Sevenths \d+/ });
+  expect(within(major).getAllByRole("button", { name: /^Hear / })).toHaveLength(24);
+  expect(within(sevenths).getAllByRole("button", { name: /^Hear / })).toHaveLength(24);
+  fireEvent.click(within(major).getByRole("button", { name: "Show more Major chords" }));
+  expect(within(major).getAllByRole("button", { name: /^Hear / })).toHaveLength(48);
+  expect(within(sevenths).getAllByRole("button", { name: /^Hear / })).toHaveLength(24);
+  const openOverlap = within(sevenths).getByRole("button", { name: /^Shapes for Cmaj7, / });
+  fireEvent.click(openOverlap);
+  expect(document.querySelectorAll(".shape-fan-canvas")).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Close shapes" }));
+  await waitFor(() => expect(openOverlap).toHaveFocus());
 });
 
 test("combined types respect root, fret range, and search restrictions", () => {

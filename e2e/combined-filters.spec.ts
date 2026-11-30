@@ -13,6 +13,10 @@ test("combines chord families and restores them after reopening", async ({ page 
   const minor = page.getByRole("button", { name: "Minor", exact: true });
   await activate(major);
   await activate(minor);
+  const majorSection = page.getByRole("region", { name: /^Major \d+/ });
+  const minorSection = page.getByRole("region", { name: /^Minor \d+/ });
+  await expect(majorSection.getByRole("heading", { name: /^C chords/ })).toBeVisible();
+  await expect(minorSection.getByRole("heading", { name: /^C chords/ })).toBeVisible();
   await expect(major).toHaveAttribute("aria-pressed", "true");
   await expect(minor).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByLabel("Selected chord options")).toContainText("Type Major");
@@ -31,6 +35,7 @@ test("combines chord families and restores them after reopening", async ({ page 
   await activate(page.getByRole("button", { name: "More", exact: true }));
   await expect(page.getByRole("button", { name: "Diminished", exact: true })).toHaveAttribute("aria-pressed", "true");
   await activate(page.getByRole("group", { name: "Chord categories", exact: true }).getByRole("button", { name: "All", exact: true }));
+  await expect(page.locator(".chord-category-section")).toHaveCount(0);
   await expect(major).toHaveAttribute("aria-pressed", "false");
   await expect(minor).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByRole("button", { name: "Diminished", exact: true })).toHaveAttribute("aria-pressed", "false");

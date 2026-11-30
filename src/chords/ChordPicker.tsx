@@ -78,6 +78,7 @@ export function ChordPicker({
   const [activeSuggestion, setActiveSuggestion] = useState(0);
   const [region, setRegion] = useState(initial.region);
   const [limit, setLimit] = useState(24);
+  const [categoryLimits, setCategoryLimits] = useState<Partial<Record<SelectedCategory, number>>>({});
   const [added, setAdded] = useState<ChordAddition | null>(null);
   const selectedOptions = [
     selectedGroupId ? { key: "chord", label: `Chord ${text}` } : root ? { key: "root", label: `Root ${root}` } : null,
@@ -193,6 +194,7 @@ export function ChordPicker({
     setSelectedGroupId(null);
     fn();
     setLimit(24);
+    setCategoryLimits({});
     setExpanded(null);
   };
   const toggleCategory = (category: Category) => filter(() => {
@@ -212,6 +214,24 @@ export function ChordPicker({
     setSuggestionsOpen(false);
     search.current?.focus();
   };
+  const renderRootSections = (source: typeof groups, shown: typeof groups, scope: string) => roots.map(r => {
+    const visible = source.filter(group => group.root === r);
+    const rootGroups = shown.filter(group => group.root === r);
+    const expandedGroup = expanded?.startsWith(`${scope}|`) ? expanded.slice(scope.length + 1) : null;
+    return rootGroups.length > 0 && <section key={r} className="chord-root-section" aria-label={r + " chords"}>
+      <h3>{r} chords <span>{visible.length}</span></h3>
+      <ChordGroups selectionAction={selectionAction} groups={rootGroups} expanded={expandedGroup} dialog={dialogElement} onExpand={id => {
+        setExpanded(id ? `${scope}|${id}` : null);
+        if (id) {
+          setSuggestionsOpen(false);
+          setMenusHidden(false);
+          scrollTravel.current = 0;
+        }
+      }}
+        activeEntryId={activeEntryId} strumInterval={strumInterval} added={added} onHear={onHear}
+        onAdd={v => { if (onAdd(v)) setAdded({ voicingId: v.id }); }} />
+    </section>;
+  });
   return (
     <dialog
       ref={setDialogRef}
@@ -394,23 +414,19 @@ export function ChordPicker({
           <span><span>{groups.length} chords</span><span className="summary-separator"> · </span><span>{results.length} fingerings</span></span>
           <span className="tuning-summary"><span>Standard tuning</span><span className="summary-separator"> · </span><span>E A D G B e</span></span>
         </div>
-        {roots.map(r => {
-          const visible = groups.filter(g => g.root === r);
-          const shown = groups.slice(0, limit).filter(g => g.root === r);
-          return shown.length > 0 && <section key={r} className="chord-root-section" aria-label={r + " chords"}>
-            <h3>{r} chords <span>{visible.length}</span></h3>
-            <ChordGroups selectionAction={selectionAction} groups={shown} expanded={expanded} dialog={dialogElement} onExpand={id => {
-              setExpanded(id);
-              if (id) {
-                setSuggestionsOpen(false);
-                setMenusHidden(false);
-                scrollTravel.current = 0;
-              }
-            }}
-              activeEntryId={activeEntryId} strumInterval={strumInterval} added={added} onHear={onHear}
-              onAdd={v => { if (onAdd(v)) setAdded({ voicingId: v.id }); }} />
+        {categories.length > 1 ? categories.map(category => {
+          const matching = groups.filter(group => inCategory(group.voicings[0].suffix, category));
+          if (!matching.length) return null;
+          const categoryLimit = categoryLimits[category] ?? 24;
+          const headingId = `picker-category-${category.toLowerCase().replace(/\s+/g, "-")}`;
+          return <section key={category} className="chord-category-section" aria-labelledby={headingId}>
+            <h2 id={headingId}>{category} <span>{matching.length}</span></h2>
+            {renderRootSections(matching, matching.slice(0, categoryLimit), category)}
+            {matching.length > categoryLimit && <button className="button show-more" onClick={() => setCategoryLimits(current => ({
+              ...current, [category]: categoryLimit + 24,
+            }))}>Show more {category} chords</button>}
           </section>;
-        })}
+        }) : renderRootSections(groups, groups.slice(0, limit), "all")}
         {!results.length && (
           <p className="empty-results">
             No matching chords.
@@ -419,7 +435,7 @@ export function ChordPicker({
             })}>Reset filters</button>
           </p>
         )}
-        {groups.length > limit && (
+        {categories.length <= 1 && groups.length > limit && (
           <button
             className="button show-more"
             onClick={() => setLimit((n) => n + 24)}
