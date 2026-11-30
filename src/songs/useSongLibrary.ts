@@ -4,6 +4,8 @@ import { readLibrary, resetLibrary, updateLibrary } from "./storage";
 import type { ReadResult } from "./storage";
 import { newSong, addSection, hasChords } from "./commands";
 import { readSharedSong } from "./share";
+import { createId } from "./createId";
+import { addToPlaylist, createPlaylist, deletePlaylist, moveInPlaylist, removeFromPlaylist, renamePlaylist } from "./playlists";
 
 type LoadState = { kind: "loading" } | ReadResult;
 type DraftSave =
@@ -15,6 +17,8 @@ export function useSongLibrary(onImport: (song: Song) => void) {
   const [initial, setInitial] = useState<LoadState>({ kind: "loading" });
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [library, setLibrary] = useState<Library>({ version: 1, songs: [] });
+  const [playlistError, setPlaylistError] = useState<string | null>(null);
+  const retryPlaylist = useRef<((library: Library) => Library) | null>(null);
   const [draft, setDraft] = useState<Song | null>(null);
   const [draftSave, setDraftSave] = useState<DraftSave>({ kind: "idle" });
   const currentSave = useRef<DraftSave>(draftSave);
@@ -48,13 +52,16 @@ export function useSongLibrary(onImport: (song: Song) => void) {
           item.id !== replaceId && (chordful || item.id !== song.id),
         );
         if (!chordful && kept.length === stored.songs.length) return stored;
-        return {
-          version: 1,
-          songs: !chordful
+        const songs = !chordful
             ? kept
             : kept.some((item) => item.id === song.id)
               ? kept.map((item) => item.id === song.id ? song : item)
-              : [song, ...kept],
+              : [song, ...kept];
+        const ids = new Set(songs.map(item => item.id));
+        return {
+          ...stored,
+          songs,
+          playlists: stored.playlists?.map(playlist => ({ ...playlist, songIds: playlist.songIds.filter(id => ids.has(id)) })),
         };
       });
       if (result.ok) setLibrary(result.library);
@@ -151,8 +158,11 @@ export function useSongLibrary(onImport: (song: Song) => void) {
   async function deleteSong(id: string): Promise<string | null> {
     await waitForSave();
     const result = await updateLibrary((stored) => ({
-      version: 1,
+      ...stored,
       songs: stored.songs.filter((song) => song.id !== id),
+      playlists: stored.playlists?.map(playlist => ({
+        ...playlist, songIds: playlist.songIds.filter(songId => songId !== id),
+      })),
     }));
     if (!result.ok) return result.message;
     setLibrary(result.library);
@@ -166,8 +176,37 @@ export function useSongLibrary(onImport: (song: Song) => void) {
     trackSave({ kind: "idle" });
   }
 
+  async function changePlaylist(update: (library: Library) => Library): Promise<boolean> {
+    if (!(await waitForSave())) {
+      setPlaylistError("Save your current song changes before editing playlists.");
+      return false;
+    }
+    const result = await updateLibrary(update);
+    if (!result.ok) {
+      retryPlaylist.current = update;
+      setPlaylistError(result.message);
+      return false;
+    }
+    retryPlaylist.current = null;
+    setPlaylistError(null);
+    setLibrary(result.library);
+    return true;
+  }
+
   return {
     library,
+    playlistError,
+    canRetryPlaylistSave: retryPlaylist.current !== null,
+    retryPlaylistSave: () => retryPlaylist.current ? changePlaylist(retryPlaylist.current) : Promise.resolve(false),
+    createPlaylist: (name: string) => {
+      const id = createId();
+      return { id, saved: changePlaylist(library => createPlaylist(library, { id, name, songIds: [] })) };
+    },
+    renamePlaylist: (id: string, name: string) => changePlaylist(library => renamePlaylist(library, id, name)),
+    deletePlaylist: (id: string) => changePlaylist(library => deletePlaylist(library, id)),
+    addToPlaylist: (playlistId: string, songId: string) => changePlaylist(library => addToPlaylist(library, playlistId, songId)),
+    removeFromPlaylist: (playlistId: string, songId: string) => changePlaylist(library => removeFromPlaylist(library, playlistId, songId)),
+    moveInPlaylist: (playlistId: string, songId: string, toIndex: number) => changePlaylist(library => moveInPlaylist(library, playlistId, songId, toIndex)),
     shareError,
     sharedLink,
     importSharedLink,

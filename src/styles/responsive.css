@@ -54,6 +54,10 @@
   }
 }
 @media (max-width: 600px) {
+  .song-list-item { grid-template-columns: 36px minmax(0, 1fr) 40px 40px; }
+  .playlist-bar { flex-wrap: wrap; }
+  .playlist-tabs { flex-basis: 100%; }
+  .playlist-create { margin-left: auto; }
   .song-list-row {
     grid-template-columns: 24px minmax(0, 1fr) 18px;
     gap: 8px;

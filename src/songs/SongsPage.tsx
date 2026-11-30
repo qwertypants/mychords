@@ -1,61 +1,235 @@
-import { ArrowUpRight, Plus, Trash2 } from "lucide-react";
-import type { Song } from "./types";
+import { useRef, useState } from "react";
+import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
+import type { KeyboardCoordinateGetter } from "@dnd-kit/core";
+import { ArrowUpRight, GripVertical, ListPlus, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ConfirmDialog } from "../ConfirmDialog";
+import type { Playlist, Song } from "./types";
 
 const PAGE_SIZE = 12;
+const title = (song: Song) => song.name || "Untitled song";
 
-export function SongsPage({ songs, page, onPage, onNew, onOpen, onDelete }: {
-  songs: Song[];
-  page: number;
-  onPage: (page: number) => void;
-  onNew: () => void;
-  onOpen: (song: Song) => void;
-  onDelete: (song: Song) => void;
+function PlaylistTab({ playlist, selected, target, onSelect }: {
+  playlist: Playlist; selected: boolean; target: boolean; onSelect: () => void;
 }) {
-  const totalPages = Math.max(1, Math.ceil(songs.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const start = (currentPage - 1) * PAGE_SIZE;
+  const { setNodeRef } = useDroppable({ id: "playlist:" + playlist.id });
+  return <button ref={setNodeRef} type="button" className={"playlist-tab" + (selected ? " selected" : "") + (target ? " drop-target" : "")}
+    onClick={onSelect} aria-pressed={selected}>{playlist.name} <span>{playlist.songIds.length}</span></button>;
+}
 
-  return (
-    <main className="library-main songs-page" id="main-content" tabIndex={-1}>
+function SongRow({ song, index, inPlaylist, target, onOpen, onManage, onRemove, onDelete }: {
+  song: Song; index: number; inPlaylist: boolean; target: boolean;
+  onOpen: () => void; onManage: () => void; onRemove: () => void; onDelete: () => void;
+}) {
+  const { attributes, listeners, setNodeRef: setDragRef } = useDraggable({ id: "drag:" + song.id });
+  const { setNodeRef: setDropRef } = useDroppable({ id: "song:" + song.id, disabled: !inPlaylist });
+  return <li ref={setDropRef} className={"song-list-item" + (target ? " drop-target" : "")}>
+    <button ref={setDragRef} data-drag-handle={song.id} type="button" className="icon-button song-drag-handle"
+      {...attributes} {...listeners} aria-label={"Drag " + title(song) + ", position " + (index + 1)}>
+      <GripVertical size={18} aria-hidden="true" />
+    </button>
+    <button className="song-list-row" onClick={onOpen} aria-label={"Open " + title(song)}>
+      <span className="song-list-number">{String(index + 1).padStart(2, "0")}</span>
+      <span className="song-list-name">{title(song)}</span>
+      <span className="song-list-details">{song.sections.length} sections · {song.sections.reduce((n, section) => n + section.chords.length, 0)} chords</span>
+      <span className="song-list-date">{new Date(song.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
+      <ArrowUpRight size={18} aria-hidden="true" />
+    </button>
+    <button className="icon-button song-list-action" onClick={onManage} aria-label={"Add " + title(song) + " to playlists"} title="Add to playlists">
+      <ListPlus size={19} aria-hidden="true" />
+    </button>
+    {inPlaylist
+      ? <button className="icon-button song-list-action" onClick={onRemove} aria-label={"Remove " + title(song) + " from playlist"} title="Remove from playlist"><X size={18} aria-hidden="true" /></button>
+      : <button className="icon-button song-list-delete" onClick={onDelete} aria-label={"Delete " + title(song)}><Trash2 size={18} aria-hidden="true" /></button>}
+  </li>;
+}
+
+export function SongsPage({ songs, playlists, selectedId, page, onPage, onSelect, onNew, onOpen, onDelete,
+  onCreatePlaylist, onRenamePlaylist, onDeletePlaylist, onAdd, onRemove, onMove, playlistError }: {
+  songs: Song[]; playlists: Playlist[]; selectedId: string | null; page: number;
+  onPage: (page: number) => void; onSelect: (id: string | null) => void;
+  onNew: () => void; onOpen: (song: Song) => void; onDelete: (song: Song) => void;
+  onCreatePlaylist: (name: string) => { id: string; saved: Promise<boolean> };
+  onRenamePlaylist: (id: string, name: string) => Promise<boolean>;
+  onDeletePlaylist: (id: string) => Promise<boolean>;
+  onAdd: (playlistId: string, songId: string) => Promise<boolean>;
+  onRemove: (playlistId: string, songId: string) => Promise<boolean>;
+  onMove: (playlistId: string, songId: string, toIndex: number) => Promise<boolean>;
+  playlistError: string | null;
+}) {
+  const selected = playlists.find(playlist => playlist.id === selectedId) ?? null;
+  const orderedSongs = selected ? selected.songIds.flatMap(id => {
+    const song = songs.find(item => item.id === id);
+    return song ? [song] : [];
+  }) : songs;
+  const totalPages = selected ? 1 : Math.max(1, Math.ceil(songs.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const start = selected ? 0 : (currentPage - 1) * PAGE_SIZE;
+  const shown = selected ? orderedSongs : orderedSongs.slice(start, start + PAGE_SIZE);
+  const [edit, setEdit] = useState<{ kind: "create" | "rename" | "delete"; playlist?: Playlist } | null>(null);
+  const [name, setName] = useState("");
+  const [manage, setManage] = useState<Song | null>(null);
+  const [membership, setMembership] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const keyboardTarget = useRef<string | null>(null);
+  const main = useRef<HTMLElement>(null);
+
+  const keyboardCoordinates: KeyboardCoordinateGetter = (event, { active, currentCoordinates, context }) => {
+    if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)) return;
+    event.preventDefault();
+    const chips = playlists.map(playlist => "playlist:" + playlist.id);
+    const rows = selected ? orderedSongs.map(song => "song:" + song.id) : [];
+    const choices = [...chips, ...rows];
+    if (!choices.length || !context.collisionRect) return;
+    const current = keyboardTarget.current ?? "song:" + String(active).slice(5);
+    let index = choices.indexOf(current);
+    if (event.code === "ArrowLeft" || event.code === "ArrowRight") {
+      index = Math.max(0, Math.min(chips.length - 1, index + (event.code === "ArrowRight" ? 1 : -1)));
+    } else if (current.startsWith("playlist:")) {
+      index = event.code === "ArrowDown" && rows.length ? chips.length : Math.max(0, index - 1);
+    } else {
+      index = Math.max(chips.length, Math.min(choices.length - 1, index + (event.code === "ArrowDown" ? 1 : -1)));
+    }
+    const id = choices[index];
+    const rect = context.droppableRects.get(id);
+    if (!rect) return;
+    keyboardTarget.current = id;
+    setHovered(id);
+    return {
+      x: currentCoordinates.x + rect.left + rect.width / 2 - context.collisionRect.left - context.collisionRect.width / 2,
+      y: currentCoordinates.y + rect.top + rect.height / 2 - context.collisionRect.top - context.collisionRect.height / 2,
+    };
+  };
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 7 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: keyboardCoordinates, scrollBehavior: "auto" }),
+  );
+  function clearDrag() { setActiveId(null); setHovered(null); keyboardTarget.current = null; }
+  function focusHandle(id: string) {
+    requestAnimationFrame(() => main.current?.querySelector<HTMLElement>('[data-drag-handle="' + CSS.escape(id) + '"]')?.focus({ preventScroll: true }));
+  }
+  function openManage(song: Song) {
+    setManage(song);
+    setMembership(playlists.filter(playlist => playlist.songIds.includes(song.id)).map(playlist => playlist.id));
+  }
+  async function saveMembership() {
+    if (!manage) return;
+    setBusy(true);
+    let saved = true;
+    for (const playlist of playlists) {
+      const chosen = membership.includes(playlist.id);
+      const has = playlist.songIds.includes(manage.id);
+      if (chosen !== has) saved = await (chosen ? onAdd(playlist.id, manage.id) : onRemove(playlist.id, manage.id));
+      if (!saved) break;
+    }
+    setBusy(false);
+    if (saved) setManage(null);
+  }
+  async function saveEdit() {
+    if (!edit) return;
+    const trimmed = name.trim();
+    if (edit.kind !== "delete" && !trimmed) return;
+    setBusy(true);
+    let saved = false;
+    if (edit.kind === "create") {
+      const created = onCreatePlaylist(trimmed);
+      saved = await created.saved;
+      if (saved) onSelect(created.id);
+    } else if (edit.playlist) {
+      saved = await (edit.kind === "rename" ? onRenamePlaylist(edit.playlist.id, trimmed) : onDeletePlaylist(edit.playlist.id));
+      if (saved && edit.kind === "delete") onSelect(null);
+    }
+    setBusy(false);
+    if (saved) setEdit(null);
+  }
+  return <DndContext sensors={sensors} collisionDetection={pointerWithin}
+    accessibility={{ screenReaderInstructions: { draggable: "Press Space to pick up a song. Use arrow keys to choose a playlist or position. Press Space to drop, or Escape to cancel." } }}
+    onDragStart={({ active }) => { setActiveId(String(active.id).slice(5)); setAnnouncement(""); }}
+    onDragOver={({ over }) => setHovered(keyboardTarget.current ?? (over ? String(over.id) : null))}
+    onDragCancel={() => { if (activeId) focusHandle(activeId); setAnnouncement("Move cancelled."); clearDrag(); }}
+    onDragEnd={({ active, over }) => {
+      const songId = String(active.id).slice(5);
+      const target = keyboardTarget.current ?? (over ? String(over.id) : null);
+      if (target?.startsWith("playlist:")) {
+        const playlist = playlists.find(item => item.id === target.slice(9));
+        if (playlist) {
+          if (playlist.songIds.includes(songId)) setAnnouncement("Song is already in " + playlist.name + ".");
+          else void onAdd(playlist.id, songId).then(saved => setAnnouncement(saved
+            ? (songs.find(song => song.id === songId)?.name ?? "Song") + " added to " + playlist.name + "."
+            : "Could not save playlist change."));
+        }
+      } else if (selected && target?.startsWith("song:") && target !== "song:" + songId) {
+        const targetIndex = selected.songIds.indexOf(target.slice(5));
+        if (targetIndex >= 0) {
+          void onMove(selected.id, songId, targetIndex).then(saved => setAnnouncement(saved
+            ? "Moved song to position " + (targetIndex + 1) + " in " + selected.name + "."
+            : "Could not save playlist order."));
+        }
+      } else setAnnouncement("Song unchanged.");
+      clearDrag(); focusHandle(songId);
+    }}>
+    <main ref={main} className="library-main songs-page" id="main-content" tabIndex={-1}>
       <section className="saved-songs">
         <header className="library-section-header">
           <h1>Your songs <span>{songs.length.toString().padStart(2, "0")}</span></h1>
           <button className="button secondary" onClick={onNew}><Plus size={16} /> New song</button>
         </header>
-        {songs.length ? (
-          <ul className="song-list">
-            {songs.slice(start, start + PAGE_SIZE).map((song, index) => (
-              <li className="song-list-item" key={song.id}>
-                <button className="song-list-row" onClick={() => onOpen(song)} aria-label={`Open ${song.name || "Untitled song"}`}>
-                  <span className="song-list-number">{String(start + index + 1).padStart(2, "0")}</span>
-                  <span className="song-list-name">{song.name || "Untitled song"}</span>
-                  <span className="song-list-details">
-                    {song.sections.length} sections · {song.sections.reduce((count, section) => count + section.chords.length, 0)} chords
-                  </span>
-                  <span className="song-list-date">{new Date(song.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
-                  <ArrowUpRight size={18} aria-hidden="true" />
-                </button>
-                <button className="icon-button song-list-delete" onClick={() => onDelete(song)} aria-label={`Delete ${song.name || "Untitled song"}`}>
-                  <Trash2 size={18} aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="library-empty">
-            <h2>Every idea deserves a page.</h2>
-            <p>Your songs will live here, ready for the next time you pick up your guitar.</p>
-            <button className="text-button" onClick={onNew}>Start your first song</button>
+        <div className="playlist-bar" aria-label="Playlists">
+          <div className="playlist-tabs">
+            <button className={"playlist-tab" + (!selected ? " selected" : "")} aria-pressed={!selected} onClick={() => onSelect(null)}>All songs <span>{songs.length}</span></button>
+            {playlists.map(playlist => <PlaylistTab key={playlist.id} playlist={playlist} selected={selected?.id === playlist.id}
+              target={hovered === "playlist:" + playlist.id} onSelect={() => onSelect(playlist.id)} />)}
           </div>
-        )}
-        {totalPages > 1 && (
-          <nav className="songs-pagination" aria-label="Song pages">
-            <button className="button secondary" disabled={currentPage === 1} onClick={() => onPage(currentPage - 1)}>Previous</button>
-            <span aria-live="polite">Page {currentPage} of {totalPages}</span>
-            <button className="button secondary" disabled={currentPage === totalPages} onClick={() => onPage(currentPage + 1)}>Next</button>
-          </nav>
-        )}
+          <button className="button secondary playlist-create" onClick={() => { setName(""); setEdit({ kind: "create" }); }}>
+            <Plus size={16} aria-hidden="true" /> New playlist
+          </button>
+        </div>
+        {selected && <div className="playlist-heading">
+          <h2>{selected.name} <span>{selected.songIds.length}</span></h2>
+          <div>
+            <button className="icon-button" aria-label={"Rename " + selected.name} onClick={() => { setName(selected.name); setEdit({ kind: "rename", playlist: selected }); }}><Pencil size={17} /></button>
+            <button className="icon-button" aria-label={"Delete playlist " + selected.name} onClick={() => setEdit({ kind: "delete", playlist: selected })}><Trash2 size={17} /></button>
+          </div>
+        </div>}
+        {shown.length ? <ul className="song-list">
+          {shown.map((song, index) => <SongRow key={song.id} song={song} index={start + index} inPlaylist={!!selected}
+            target={hovered === "song:" + song.id} onOpen={() => onOpen(song)} onManage={() => openManage(song)}
+            onRemove={() => selected && void onRemove(selected.id, song.id)} onDelete={() => onDelete(song)} />)}
+        </ul> : <div className="library-empty">
+          <h2>{selected ? "This playlist is empty." : "Every idea deserves a page."}</h2>
+          <p>{selected ? "Open All songs, then drag a song onto this playlist or use Add to playlists." : "Your songs will live here, ready for the next time you pick up your guitar."}</p>
+          {!selected && <button className="text-button" onClick={onNew}>Start your first song</button>}
+        </div>}
+        {totalPages > 1 && <nav className="songs-pagination" aria-label="Song pages">
+          <button className="button secondary" disabled={currentPage === 1} onClick={() => onPage(currentPage - 1)}>Previous</button>
+          <span aria-live="polite">Page {currentPage} of {totalPages}</span>
+          <button className="button secondary" disabled={currentPage === totalPages} onClick={() => onPage(currentPage + 1)}>Next</button>
+        </nav>}
       </section>
+      <DragOverlay dropAnimation={null}>{activeId && <div className="song-drag-overlay" aria-hidden="true">{songs.find(song => song.id === activeId)?.name}</div>}</DragOverlay>
+      <span className="sr-only" role="status">{announcement}</span>
     </main>
-  );
+    {edit && <ConfirmDialog title={edit.kind === "create" ? "New playlist" : edit.kind === "rename" ? "Rename playlist" : "Delete playlist?"}
+      busy={busy} onCancel={() => setEdit(null)} actions={<button className={"button " + (edit.kind === "delete" ? "danger" : "primary")}
+        disabled={busy || (edit.kind !== "delete" && !name.trim())} onClick={() => void saveEdit()}>
+        {edit.kind === "create" ? "Create playlist" : edit.kind === "rename" ? "Save name" : "Delete playlist"}
+      </button>}>
+      {edit.kind === "delete" ? <p>Only “{edit.playlist?.name}” will be deleted. Its songs will stay in your library and other playlists.</p>
+        : <label>Playlist name<input className="shared-link-input" value={name} maxLength={200} autoFocus onChange={event => setName(event.target.value)}
+          onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void saveEdit(); } }} /></label>}
+      {playlistError && <p role="alert">{playlistError}</p>}
+    </ConfirmDialog>}
+    {manage && <ConfirmDialog title={"Playlists for " + title(manage)} busy={busy} onCancel={() => setManage(null)}
+      actions={<button className="button primary" disabled={busy} onClick={() => void saveMembership()}>Save playlists</button>}>
+      {playlists.length ? <div className="playlist-choices">{playlists.map(playlist => <label key={playlist.id}>
+        <input type="checkbox" checked={membership.includes(playlist.id)}
+          onChange={event => setMembership(previous => event.target.checked ? [...previous, playlist.id] : previous.filter(id => id !== playlist.id))} />
+        <span>{playlist.name}</span>
+      </label>)}</div> : <p>Create a playlist first, then add this song.</p>}
+      {playlistError && <p role="alert">{playlistError}</p>}
+    </ConfirmDialog>}
+  </DndContext>;
 }
