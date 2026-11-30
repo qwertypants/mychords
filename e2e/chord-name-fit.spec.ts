@@ -24,11 +24,11 @@ test("long song chord names remain fully visible on one line at every card width
     for (const label of labels) {
       const heading = page.getByRole("heading", { name: label, exact: true });
       await expect(heading).toBeVisible();
-      await expect.poll(() => heading.evaluate(element => {
+      await expect.poll(() => heading.getByRole("button", { name: label, exact: true }).evaluate(element => {
         const range = document.createRange();
         range.selectNodeContents(element);
         const lines = Array.from(range.getClientRects());
-        const bounds = element.getBoundingClientRect();
+        const bounds = element.closest("h3")!.getBoundingClientRect();
         return lines.length === 1 && lines[0].width <= bounds.width + 0.5;
       })).toBe(true);
       const tools = heading.locator("..").locator(".song-chord-tools");

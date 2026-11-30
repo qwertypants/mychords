@@ -11,6 +11,7 @@
 @import './styles/motion.css';
 @import './styles/icon-options.css';
 @import './styles/picker-layout.css';
+@import './styles/chord-fact.css';
 
 .editor-heading { align-items: center; margin-top: 10px; }
 .editor-heading h1 { margin-top: 0; }

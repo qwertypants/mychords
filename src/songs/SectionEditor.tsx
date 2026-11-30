@@ -18,6 +18,7 @@ import type { Voicing } from "../chords/types";
 import { catalog, getVoicing } from "../chords/catalog";
 import { groupChords } from "../chords/browse";
 import { ChordDiagram } from "../chords/ChordDiagram";
+import { ChordFactButton } from "../chords/ChordFactButton";
 import { previewEntryId } from "../audio/guitar";
 import { useMotion, useViewEntrance } from "../motion";
 import gsap from "gsap";
@@ -102,7 +103,7 @@ function ChordCard({
     >
       <span className="motion-card-edge" aria-hidden="true" />
       <div className="song-chord-name">
-        <h3 ref={name}>{voicing.label}</h3>
+        <h3 ref={name}><ChordFactButton voicing={voicing} /></h3>
         <div className="song-chord-tools">
           <button
             type="button"

@@ -11,6 +11,7 @@ import type { Song } from "./types";
 import type { Voicing } from "../chords/types";
 import { getVoicing, catalog } from "../chords/catalog";
 import { ChordDiagram } from "../chords/ChordDiagram";
+import { ChordFactButton } from "../chords/ChordFactButton";
 import { PlaybackControls } from "../audio/PlaybackControls";
 import type { PlaybackState } from "../audio/guitar";
 import { previewEntryId } from "../audio/guitar";
@@ -88,19 +89,21 @@ export function SongLibrary({
             {examples.map((v) => {
               const playing = playback.activeEntryId === previewEntryId("library", v.id);
               return (
-                <button
-                  className={`hero-chord${playing ? " is-playing" : ""}`}
-                  key={v.id}
-                  onClick={() => onHear(v)}
-                  aria-label={`Hear ${v.label}`}
-                >
+                <div className={`hero-chord${playing ? " is-playing" : ""}`} key={v.id}>
                   <span className="motion-card-edge" aria-hidden="true" />
-                  <span className="hero-chord-label">{v.label}</span>
-                  <ChordDiagram voicing={v} playing={playing} strumInterval={playback.strumInterval} />
-                  <span className="hero-hear">
-                    <Play size={18} fill="currentColor" aria-hidden="true" />
-                  </span>
-                </button>
+                  <div className="hero-chord-label"><ChordFactButton voicing={v} /></div>
+                  <button
+                    type="button"
+                    className={`hero-chord-play${playing ? " is-playing" : ""}`}
+                    onClick={() => onHear(v)}
+                    aria-label={`Hear ${v.label}`}
+                  >
+                    <ChordDiagram voicing={v} playing={playing} strumInterval={playback.strumInterval} />
+                    <span className="hero-hear">
+                      <Play size={18} fill="currentColor" aria-hidden="true" />
+                    </span>
+                  </button>
+                </div>
               );
             })}
           </div>
