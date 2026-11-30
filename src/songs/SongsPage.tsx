@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
 import type { KeyboardCoordinateGetter } from "@dnd-kit/core";
-import { ArrowUpRight, GripVertical, ListPlus, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ArrowUpRight, GripVertical, ListPlus, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { SongPlaylistDialog } from "./SongPlaylistDialog";
 import { ShareButton } from "./ShareButton";
@@ -65,10 +65,16 @@ export function SongsPage({ songs, playlists, selectedId, page, onPage, onSelect
     const song = songs.find(item => item.id === id);
     return song ? [song] : [];
   }) : songs;
-  const totalPages = selected ? 1 : Math.max(1, Math.ceil(songs.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
+  const [query, setQuery] = useState("");
+  const [searchPage, setSearchPage] = useState(1);
+  const searchQuery = query.trim().toLocaleLowerCase();
+  const matchingSongs = searchQuery
+    ? orderedSongs.filter(song => title(song).toLocaleLowerCase().includes(searchQuery))
+    : orderedSongs;
+  const totalPages = selected ? 1 : Math.max(1, Math.ceil(matchingSongs.length / PAGE_SIZE));
+  const currentPage = Math.min(searchQuery ? searchPage : page, totalPages);
   const start = selected ? 0 : (currentPage - 1) * PAGE_SIZE;
-  const shown = selected ? orderedSongs : orderedSongs.slice(start, start + PAGE_SIZE);
+  const shown = selected ? matchingSongs : matchingSongs.slice(start, start + PAGE_SIZE);
   const [edit, setEdit] = useState<{ kind: "create" | "rename" | "delete"; playlist?: Playlist } | null>(null);
   const [name, setName] = useState("");
   const [manage, setManage] = useState<Song | null>(null);
@@ -83,7 +89,7 @@ export function SongsPage({ songs, playlists, selectedId, page, onPage, onSelect
     if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)) return;
     event.preventDefault();
     const chips = playlists.map(playlist => "playlist:" + playlist.id);
-    const rows = selected ? orderedSongs.map(song => "song:" + song.id) : [];
+    const rows = selected ? shown.map(song => "song:" + song.id) : [];
     const choices = [...chips, ...rows];
     if (!choices.length || !context.collisionRect) return;
     const current = keyboardTarget.current ?? "song:" + String(active).slice(5);
@@ -117,6 +123,10 @@ export function SongsPage({ songs, playlists, selectedId, page, onPage, onSelect
   function openManage(song: Song) {
     setManage(song);
   }
+  function selectPlaylist(id: string | null) {
+    setSearchPage(1);
+    onSelect(id);
+  }
   async function saveEdit() {
     if (!edit) return;
     const trimmed = name.trim();
@@ -126,10 +136,10 @@ export function SongsPage({ songs, playlists, selectedId, page, onPage, onSelect
     if (edit.kind === "create") {
       const created = onCreatePlaylist(trimmed);
       saved = await created.saved;
-      if (saved) onSelect(created.id);
+      if (saved) selectPlaylist(created.id);
     } else if (edit.playlist) {
       saved = await (edit.kind === "rename" ? onRenamePlaylist(edit.playlist.id, trimmed) : onDeletePlaylist(edit.playlist.id));
-      if (saved && edit.kind === "delete") onSelect(null);
+      if (saved && edit.kind === "delete") selectPlaylist(null);
     }
     setBusy(false);
     if (saved) setEdit(null);
@@ -168,9 +178,9 @@ export function SongsPage({ songs, playlists, selectedId, page, onPage, onSelect
         </header>
         <div className="playlist-bar" aria-label="Playlists">
           <div className="playlist-tabs">
-            <button className={"playlist-tab" + (!selected ? " selected" : "")} aria-pressed={!selected} onClick={() => onSelect(null)}>All songs <span>{songs.length}</span></button>
+            <button className={"playlist-tab" + (!selected ? " selected" : "")} aria-pressed={!selected} onClick={() => selectPlaylist(null)}>All songs <span>{songs.length}</span></button>
             {playlists.map(playlist => <PlaylistTab key={playlist.id} playlist={playlist} selected={selected?.id === playlist.id}
-              target={hovered === "playlist:" + playlist.id} onSelect={() => onSelect(playlist.id)} />)}
+              target={hovered === "playlist:" + playlist.id} onSelect={() => selectPlaylist(playlist.id)} />)}
           </div>
           <button className="button secondary playlist-create" onClick={() => { setName(""); setEdit({ kind: "create" }); }}>
             <Plus size={16} aria-hidden="true" /> New playlist
@@ -184,19 +194,29 @@ export function SongsPage({ songs, playlists, selectedId, page, onPage, onSelect
             <button className="icon-button" aria-label={"Delete playlist " + selected.name} onClick={() => setEdit({ kind: "delete", playlist: selected })}><Trash2 size={17} /></button>
           </div>
         </div>}
+        <div className="songs-search">
+          <div className="search-field">
+            <Search size={18} aria-hidden="true" />
+            <input type="search" aria-label="Search songs" placeholder="Search songs…" value={query}
+              onChange={event => { setQuery(event.target.value); setSearchPage(1); }} />
+            {query && <button className="search-clear" type="button" aria-label="Clear song search"
+              onClick={() => { setQuery(""); setSearchPage(1); }}><X size={17} aria-hidden="true" /></button>}
+          </div>
+          {searchQuery && <span role="status">{matchingSongs.length} {matchingSongs.length === 1 ? "song" : "songs"} found</span>}
+        </div>
         {shown.length ? <ul className="song-list">
-          {shown.map((song, index) => <SongRow key={song.id} song={song} index={start + index} inPlaylist={!!selected}
+          {shown.map((song, index) => <SongRow key={song.id} song={song} index={searchQuery ? orderedSongs.findIndex(item => item.id === song.id) : start + index} inPlaylist={!!selected}
             target={hovered === "song:" + song.id} onOpen={() => onOpen(song)} onManage={() => openManage(song)}
             onRemove={() => selected && void onRemove(selected.id, song.id)} onDelete={() => onDelete(song)} />)}
         </ul> : <div className="library-empty">
-          <h2>{selected ? "This playlist is empty." : "Every idea deserves a page."}</h2>
-          <p>{selected ? "Open All songs, then drag a song onto this playlist or use Add to playlists." : "Your songs will live here, ready for the next time you pick up your guitar."}</p>
-          {!selected && <button className="text-button" onClick={onNew}>Start your first song</button>}
+          <h2>{searchQuery ? "No songs found." : selected ? "This playlist is empty." : "Every idea deserves a page."}</h2>
+          <p>{searchQuery ? "Try another song title or clear your search." : selected ? "Open All songs, then drag a song onto this playlist or use Add to playlists." : "Your songs will live here, ready for the next time you pick up your guitar."}</p>
+          {!searchQuery && !selected && <button className="text-button" onClick={onNew}>Start your first song</button>}
         </div>}
         {totalPages > 1 && <nav className="songs-pagination" aria-label="Song pages">
-          <button className="button secondary" disabled={currentPage === 1} onClick={() => onPage(currentPage - 1)}>Previous</button>
+          <button className="button secondary" disabled={currentPage === 1} onClick={() => searchQuery ? setSearchPage(currentPage - 1) : onPage(currentPage - 1)}>Previous</button>
           <span aria-live="polite">Page {currentPage} of {totalPages}</span>
-          <button className="button secondary" disabled={currentPage === totalPages} onClick={() => onPage(currentPage + 1)}>Next</button>
+          <button className="button secondary" disabled={currentPage === totalPages} onClick={() => searchQuery ? setSearchPage(currentPage + 1) : onPage(currentPage + 1)}>Next</button>
         </nav>}
       </section>
       <DragOverlay dropAnimation={null}>{activeId && <div className="song-drag-overlay" aria-hidden="true">{songs.find(song => song.id === activeId)?.name}</div>}</DragOverlay>

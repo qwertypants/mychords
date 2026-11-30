@@ -58,6 +58,8 @@
   .playlist-bar { flex-wrap: wrap; }
   .playlist-tabs { flex-basis: 100%; }
   .playlist-create { margin-left: auto; }
+  .songs-search { flex-wrap: wrap; gap: 6px; }
+  .songs-search .search-field { flex-basis: 100%; max-width: none; }
   .song-list-row {
     grid-template-columns: 24px minmax(0, 1fr) 18px;
     gap: 8px;

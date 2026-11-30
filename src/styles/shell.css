@@ -517,6 +517,11 @@ button {
 .playlist-choices { display: grid; gap: 8px; max-height: 45vh; overflow: auto; }
 .playlist-choices label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
 .playlist-choices input { width: 18px; height: 18px; }
+.songs-search { display: flex; align-items: center; gap: 14px; margin-top: 24px; }
+.songs-search .search-field { flex: 1; min-width: 0; max-width: 420px; }
+.songs-search .search-field input { min-width: 0; }
+.songs-search .search-field input::-webkit-search-cancel-button { display: none; }
+.songs-search [role="status"] { color: var(--muted); font-size: 13px; }
 .song-list-row {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) 160px 80px 18px;
