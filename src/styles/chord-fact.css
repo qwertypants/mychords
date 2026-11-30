@@ -1,0 +1,30 @@
+.chord-fact-button {
+  padding: 0;
+  text-align: inherit;
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+.chord-fact-button:is(:hover, :focus-visible) {
+  color: var(--accent);
+}
+
+.chord-fact {
+  position: fixed;
+  right: auto;
+  margin: 0;
+  width: min(18rem, calc(100% - 24px));
+  transform: translateX(-50%);
+  overflow: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--voicing-border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 5px 16px var(--hover-shadow);
+  font: 400 14px/1.45 var(--display);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: normal;
+}

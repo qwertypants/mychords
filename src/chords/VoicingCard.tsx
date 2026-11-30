@@ -2,6 +2,7 @@ import { useRef } from "react";
 import gsap from "gsap";
 import { Play, Plus, Check, Replace } from "lucide-react";
 import { ChordDiagram } from "./ChordDiagram";
+import { ChordFactButton } from "./ChordFactButton";
 import type { Voicing } from "./types";
 import { pulseIcon, useMotion } from "../motion";
 type ChordAddition = { voicingId: string };
@@ -37,7 +38,7 @@ export function VoicingCard({ selectionAction = "Add", voicing, playing, strumIn
         </span>
       )}
       <div className="voicing-heading">
-        <h3>{label}</h3>
+        <h3><ChordFactButton voicing={voicing} /></h3>
       </div>
       <ChordDiagram voicing={voicing} playing={playing} strumInterval={strumInterval} onNote={onNote} />
       {voicing.omissions && voicing.omissions.length > 0 && <p className="voicing-omissions">Omits {voicing.omissions.join(", ")}</p>}

@@ -287,6 +287,7 @@ button {
   border-radius: 4px;
   min-width: 0;
   padding: 14px 4px 9px;
+  text-align: center;
   transition:
     transform 0.18s,
     box-shadow 0.18s;
@@ -297,6 +298,11 @@ button {
 }
 .hero-chord-label {
   font: 700 29px var(--display);
+}
+.hero-chord-play {
+  display: block;
+  width: 100%;
+  padding: 0;
 }
 .hero-chord .chord-diagram {
   width: 100%;
