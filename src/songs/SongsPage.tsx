@@ -4,6 +4,9 @@ import type { KeyboardCoordinateGetter } from "@dnd-kit/core";
 import { ArrowUpRight, GripVertical, ListPlus, Pencil, Plus, Trash2, X } from "lucide-react";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { SongPlaylistDialog } from "./SongPlaylistDialog";
+import { ShareButton } from "./ShareButton";
+import { createPlaylistShareUrl } from "./share";
+import { appRoot } from "./routes";
 import type { Playlist, Song } from "./types";
 
 const PAGE_SIZE = 12;
@@ -176,6 +179,7 @@ export function SongsPage({ songs, playlists, selectedId, page, onPage, onSelect
         {selected && <div className="playlist-heading">
           <h2>{selected.name} <span>{selected.songIds.length}</span></h2>
           <div>
+            <ShareButton label={"Share playlist " + selected.name} createLink={() => createPlaylistShareUrl(selected, songs, new URL(appRoot(), window.location.href).href)} />
             <button className="icon-button" aria-label={"Rename " + selected.name} onClick={() => { setName(selected.name); setEdit({ kind: "rename", playlist: selected }); }}><Pencil size={17} /></button>
             <button className="icon-button" aria-label={"Delete playlist " + selected.name} onClick={() => setEdit({ kind: "delete", playlist: selected })}><Trash2 size={17} /></button>
           </div>

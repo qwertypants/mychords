@@ -3,7 +3,10 @@ import type { Library, Song } from "./types";
 import { readLibrary, resetLibrary, updateLibrary } from "./storage";
 import type { ReadResult } from "./storage";
 import { newSong, addSection, hasChords } from "./commands";
-import { readSharedSong } from "./share";
+import { readSharedContent } from "./share";
+import type { SharedContent } from "./share";
+import { importSharedContent } from "./sharedImport";
+import type { ImportResult, SongDestination } from "./sharedImport";
 import { createId } from "./createId";
 import { addToPlaylist, createPlaylist, deletePlaylist, moveInPlaylist, removeFromPlaylist, renamePlaylist } from "./playlists";
 
@@ -13,7 +16,7 @@ type DraftSave =
   | { kind: "saving"; done: Promise<void> }
   | { kind: "failed"; message: string };
 
-export function useSongLibrary(onImport: (song: Song) => void) {
+export function useSongLibrary() {
   const [initial, setInitial] = useState<LoadState>({ kind: "loading" });
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [library, setLibrary] = useState<Library>({ version: 1, songs: [] });
@@ -23,9 +26,11 @@ export function useSongLibrary(onImport: (song: Song) => void) {
   const [draftSave, setDraftSave] = useState<DraftSave>({ kind: "idle" });
   const currentSave = useRef<DraftSave>(draftSave);
   const [shareError, setShareError] = useState<string | null>(null);
-  const [sharedLink, setSharedLink] = useState<{ url: string; name: string } | null>(null);
+  const [sharedPreview, setSharedPreview] = useState<{ content: SharedContent; link: string } | null>(null);
+  const importing = useRef(false);
+  const [savingShared, setSavingShared] = useState(false);
+  const isImporting = useCallback(() => importing.current, []);
   const handledShare = useRef(false);
-  const pendingReplacement = useRef<string | null>(null);
 
   const trackSave = useCallback((state: DraftSave) => {
     currentSave.current = state;
@@ -44,12 +49,11 @@ export function useSongLibrary(onImport: (song: Song) => void) {
 
   const saveSong = useCallback((song: Song): Promise<void> => {
     const previous = currentSave.current;
-    const replaceId = pendingReplacement.current;
-    const chordful = hasChords(song);
+    const chordful = hasChords(song) || song.keepEmpty === true;
     const persist = async () => {
       const result = await updateLibrary((stored) => {
         const kept = stored.songs.filter((item) =>
-          item.id !== replaceId && (chordful || item.id !== song.id),
+          chordful || item.id !== song.id,
         );
         if (!chordful && kept.length === stored.songs.length) return stored;
         const songs = !chordful
@@ -66,7 +70,6 @@ export function useSongLibrary(onImport: (song: Song) => void) {
       });
       if (result.ok) setLibrary(result.library);
       if (currentSave.current === saving) {
-        if (result.ok) pendingReplacement.current = null;
         trackSave(result.ok ? { kind: "idle" } : { kind: "failed", message: result.message });
       }
     };
@@ -78,33 +81,24 @@ export function useSongLibrary(onImport: (song: Song) => void) {
     return saving.done;
   }, [trackSave]);
 
-  const acceptImport = useCallback((song: Song, replaceId: string | null = null) => {
-    setSharedLink(null);
-    setShareError(null);
-    pendingReplacement.current = replaceId;
-    setDraft(song);
-    void saveSong(song);
-    onImport(song);
-  }, [onImport, saveSong]);
+  const syncSharedLocation = useCallback(() => {
+    try {
+      const link = window.location.href;
+      const content = readSharedContent(link);
+      setSharedPreview(content ? { content, link } : null);
+      setShareError(null);
+    } catch (error) {
+      setSharedPreview(null);
+      setShareError(error instanceof Error ? error.message : "Could not open shared link.");
+    }
+  }, []);
 
   useEffect(() => {
     if (initial.kind !== "ok" || handledShare.current) return;
     handledShare.current = true;
-    const url = new URL(window.location.href);
-    if (!url.searchParams.has("song")) return;
-    try {
-      const song = readSharedSong(url.href);
-      if (!song) return;
-      if (!window.matchMedia("(display-mode: standalone)").matches && !(navigator as Navigator & { standalone?: boolean }).standalone) {
-        // eslint-disable-next-line react/set-state-in-effect
-        setSharedLink({ url: url.href, name: song.name });
-        return;
-      }
-      acceptImport(song);
-    } catch (error) {
-      setShareError((error as Error).message);
-    }
-  }, [initial.kind, acceptImport]);
+    // eslint-disable-next-line react/set-state-in-effect
+    syncSharedLocation();
+  }, [initial.kind, syncSharedLocation]);
 
   const waitForSave = useCallback((): boolean | Promise<boolean> => {
     const pending = currentSave.current;
@@ -117,22 +111,61 @@ export function useSongLibrary(onImport: (song: Song) => void) {
     return waitForSave();
   }
 
-  async function importSharedLink(link: string, replaceId: string | null = null): Promise<string | null> {
-    let song: Song | null;
+  async function importSharedLink(link: string): Promise<string | null> {
+    let content: SharedContent | null;
     try {
-      song = readSharedSong(link.trim());
-      if (!song) throw new Error();
-    } catch {
-      return "This shared song link is invalid, unsupported, or too large. Your saved songs have not changed.";
+      content = readSharedContent(link.trim());
+      if (!content) throw new Error("Paste a MyChords song or playlist link.");
+    } catch (error) {
+      return error instanceof Error ? error.message : "Could not open shared link.";
     }
-    if (!(await waitForSave())) return "Save your current changes before opening a shared song.";
-    acceptImport(song, replaceId);
+    if (!(await waitForSave())) return "Save your current changes before opening a shared link.";
+    setShareError(null);
+    setSharedPreview({ content, link: link.trim() });
     return null;
+  }
+
+  async function saveShared(content: SharedContent, destination: SongDestination): Promise<
+    { ok: true; result: ImportResult } | { ok: false; message: string }
+  > {
+    if (importing.current) return { ok: false, message: "A shared item is already being saved." };
+    importing.current = true;
+    setSavingShared(true);
+    try {
+      if (!(await waitForSave())) return { ok: false, message: "Save your current changes before importing." };
+      const saved: { result: ImportResult | null; error: string | null } = { result: null, error: null };
+      const write = await updateLibrary(stored => {
+        try {
+          const imported = importSharedContent(stored, content, destination);
+          saved.result = imported.result;
+          return imported.library;
+        } catch (error) {
+          saved.error = error instanceof Error ? error.message : null;
+          throw error;
+        }
+      });
+      if (!write.ok) return { ok: false, message: saved.error ?? write.message };
+      if (!saved.result) return { ok: false, message: "Could not save shared content. Try again." };
+      setLibrary(write.library);
+      return { ok: true, result: saved.result };
+    } finally {
+      importing.current = false;
+      setSavingShared(false);
+    }
+  }
+
+  function dismissShared() {
+    setSharedPreview(null);
+    setShareError(null);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("song");
+    url.searchParams.delete("playlist");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
   }
 
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
-      if (currentSave.current.kind !== "idle") {
+      if (currentSave.current.kind !== "idle" || importing.current) {
         event.preventDefault();
         event.returnValue = "";
       }
@@ -171,7 +204,6 @@ export function useSongLibrary(onImport: (song: Song) => void) {
   }
 
   function showDraft(song: Song | null) {
-    pendingReplacement.current = null;
     setDraft(song);
     trackSave({ kind: "idle" });
   }
@@ -208,10 +240,15 @@ export function useSongLibrary(onImport: (song: Song) => void) {
     removeFromPlaylist: (playlistId: string, songId: string) => changePlaylist(library => removeFromPlaylist(library, playlistId, songId)),
     moveInPlaylist: (playlistId: string, songId: string, toIndex: number) => changePlaylist(library => moveInPlaylist(library, playlistId, songId, toIndex)),
     shareError,
-    sharedLink,
+    sharedPreview,
+    saveShared,
+    dismissShared,
+    syncSharedLocation,
     importSharedLink,
     draft,
-    dirty: draftSave.kind !== "idle",
+    dirty: draftSave.kind !== "idle" || savingShared,
+    savingShared,
+    isImporting,
     saving: draftSave.kind === "saving",
     storageError: draftSave.kind === "failed" ? draftSave.message : null,
     initial,
@@ -229,7 +266,7 @@ export function useSongLibrary(onImport: (song: Song) => void) {
     closeDraft: () => showDraft(null),
     updateDraft: (song: Song) => {
       setDraft(song);
-      if (hasChords(song) || (draft && hasChords(draft)) || currentSave.current.kind !== "idle") {
+      if (hasChords(song) || song.keepEmpty || (draft && hasChords(draft)) || currentSave.current.kind !== "idle") {
         void saveSong(song);
       }
     },

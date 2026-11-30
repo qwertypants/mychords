@@ -1,3 +1,4 @@
+import { zlibSync } from "fflate";
 import { test, expect } from "@playwright/test";
 import { storedLibrary, waitForAutosave, failSongWrites, addOpenC } from "../song-storage";
 import type { Page } from "@playwright/test";
@@ -249,9 +250,9 @@ test("shared query link opens offline under the deployed subpath", async ({ page
   await context.setOffline(true);
   const encoded = btoa(JSON.stringify({ version: 1, name: "Offline shared song", sections: [{ name: "Verse", chords: ["C:major:-1,3,2,0,1,0"] }] })).replace(/=+$/, "");
   await page.goto("/mychords/?song=" + encoded);
-  await expect(page.getByRole("heading", { name: "Open Offline shared song in MyChords" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Offline shared song", exact: true })).toBeVisible();
   expect(page.url()).toContain("?song=");
-  await activate(page.getByRole("button", { name: "Continue in browser" }));
+  await activate(page.getByRole("button", { name: "Save to My Songs" }));
   await expect(page.getByLabel("Song name", { exact: true })).toHaveValue("Offline shared song");
   await waitForAutosave(page);
   expect((await storedLibrary(page)).songs[0].name).toBe("Offline shared song");
@@ -350,3 +351,26 @@ test("checks for updates on launch, foreground, online and every fifteen minutes
   await page.clock.fastForward(15 * 60 * 1000);
   await expect.poll(checks).toBeGreaterThan(previous);
 });
+
+
+for (const path of ["/", "/mychords/"]) {
+  test(`compressed playlist previews and saves offline at ${path}`, async ({ page, context }) => {
+    await ready(page, path);
+    await page.reload();
+    await context.setOffline(true);
+    const snapshot = { version: 1, name: "Offline set", songs: ["First", "Second"].map(name => ({
+      version: 1, name, sections: [{ name: "Verse", chords: ["C:major:-1,3,2,0,1,0"] }],
+    })) };
+    const encoded = Buffer.from(zlibSync(new TextEncoder().encode(JSON.stringify(snapshot)))).toString("base64url");
+    await page.goto(path + "?playlist=1." + encoded);
+    await expect(page.getByRole("heading", { name: "Offline set", exact: true })).toBeVisible();
+    expect((await storedLibrary(page)).songs).toEqual([]);
+    await activate(page.getByRole("button", { name: "Add playlist", exact: true }));
+    await expect(page.getByRole("heading", { name: "Offline set 2", exact: true })).toBeVisible();
+    const library = await storedLibrary(page);
+    expect(library.songs.map(song => song.name)).toEqual(["First", "Second"]);
+    expect(library.playlists![0].songIds).toEqual(library.songs.map(song => song.id));
+    await page.reload();
+    expect((await storedLibrary(page)).playlists).toEqual(library.playlists);
+  });
+}

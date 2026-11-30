@@ -47,3 +47,25 @@
 .share-handoff-actions, .library-header-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .share-handoff-actions { margin-top: 28px; }
 .shared-link-input { display: block; width: 100%; min-width: 0; margin-top: 10px; padding: 12px; border: 1px solid var(--ink); border-radius: 4px; color: var(--ink); background: var(--paper); font: inherit; }
+
+.shared-preview h1 { overflow-wrap: anywhere; }
+.shared-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 20px 0; }
+.shared-section { margin: 28px 0; }
+.shared-chords { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 12px; }
+.shared-chords .song-chord { min-width: 0; }
+.shared-song-list { padding-left: 24px; }
+.shared-song-list li { padding: 6px 0; }
+.shared-song-list button { text-align: left; overflow-wrap: anywhere; max-width: 100%; white-space: normal; }
+.shared-help { margin-top: 32px; color: var(--muted); }
+.shared-help summary { cursor: pointer; }
+.share-control { display: inline-block; max-width: 100%; }
+.share-control .share-status { white-space: normal; overflow-wrap: anywhere; }
+.share-control .shared-link-input { max-width: 100%; }
+.playlist-heading > div { display: flex; flex-wrap: wrap; align-items: center; }
+.shared-preview select { display: block; width: 100%; margin-top: 8px; font: inherit; padding: 10px; color: inherit; background: var(--paper); }
+.editor-heading:has(.share-status) { flex-wrap: wrap; }
+.editor-heading:has(.share-status) > .song-actions { flex: 1 1 100%; align-items: flex-start; }
+.song-actions .share-control:has(.share-status) { flex: 1; min-width: 0; }
+.playlist-heading:has(.share-status) { flex-wrap: wrap; }
+.playlist-heading:has(.share-status) > div { flex: 1 1 100%; min-width: 0; }
+.playlist-heading .share-control:has(.share-status) { flex: 1; min-width: 0; }

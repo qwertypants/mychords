@@ -22,21 +22,14 @@ import { PlaybackControls } from "./audio/PlaybackControls";
 import { StrumSpeedSelect } from "./audio/StrumSpeedSelect";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PwaControls } from "./pwa/PwaControls";
-import { ShareHandoff } from "./songs/ShareHandoff";
+import { SharedPreview } from "./songs/SharedPreview";
 import { appRoot, readSongRoute, songPath, songsPath } from "./songs/routes";
 import type { SongRoute } from "./songs/routes";
 import "./styles.css";
 export default function App() {
   const [route, setRoute] = useState<SongRoute>(readSongRoute);
   const [newSongStart, setNewSongStart] = useState<Song | null>(null);
-  const importSong = useCallback((song: Song) => {
-    setNewSongStart(null);
-    const url = new URL(window.location.href);
-    url.searchParams.delete("song");
-    window.history.replaceState(window.history.state, "", `${songPath(song.id)}${url.search}`);
-    setRoute({ kind: "song", id: song.id });
-  }, []);
-  const store = useSongLibrary(importSong);
+  const store = useSongLibrary();
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
   const audio = usePlayback();
   const strumSpeedControl = (
@@ -63,9 +56,10 @@ export default function App() {
   const [dialogBusy, setDialogBusy] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const routeIntent = useRef(0);
-  const { waitForSave } = store;
+  const { waitForSave, syncSharedLocation, isImporting } = store;
   const { stop } = audio;
   const transition = useCallback((action: () => void, cancel?: () => void) => {
+    if (isImporting()) { cancel?.(); return; }
     stop();
     const intent = ++routeIntent.current;
     const continueNavigation = (saved: boolean) => {
@@ -76,8 +70,9 @@ export default function App() {
     const saved = waitForSave();
     if (typeof saved === "boolean") continueNavigation(saved);
     else void saved.then(continueNavigation);
-  }, [stop, waitForSave]);
+  }, [stop, waitForSave, isImporting]);
   const navigate = (next: SongRoute) => {
+    store.dismissShared();
     if (next.kind !== "song" || next.id !== newSongStart?.id) setNewSongStart(null);
     const path = next.kind === "song" ? songPath(next.id) : next.kind === "songs" ? songsPath(next.page) : appRoot();
     if (`${window.location.pathname}${window.location.search}` !== path)
@@ -96,6 +91,7 @@ export default function App() {
       const target = readSongRoute();
       const openTarget = () => {
         if (target.kind !== "song" || target.id !== newSongStart?.id) setNewSongStart(null);
+        syncSharedLocation();
         setRoute(target);
       };
       const currentPath = route.kind === "song" ? songPath(route.id) : route.kind === "songs" ? songsPath(route.page) : appRoot();
@@ -103,7 +99,7 @@ export default function App() {
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [transition, route, newSongStart]);
+  }, [transition, route, newSongStart, syncSharedLocation]);
   const routeSong = route.kind === "song" ? store.library.songs.find((item) => item.id === route.id) : undefined;
   useEffect(() => {
     if (store.initial.kind !== "ok") return;
@@ -161,7 +157,7 @@ export default function App() {
   const chordIndex = chordSection?.chords.findIndex((entry) => entry.id === removeChordTarget?.entryId) ?? -1;
   const chordToRemove = chordSection?.chords[chordIndex];
   const sectionToRemove = store.draft?.sections.find((section) => section.id === removeId);
-  const screen = loading ? "loading" : blocked ? "recovery" : store.sharedLink ? "share-handoff" : route.kind === "song" ? route.id : route.kind === "songs" ? `songs-${route.page}` : route.kind;
+  const screen = loading ? "loading" : blocked ? "recovery" : store.sharedPreview ? "shared-preview" : route.kind === "song" ? route.id : route.kind === "songs" ? `songs-${route.page}` : route.kind;
   const previousScreen = useRef(screen);
   useEffect(() => {
     if (previousScreen.current !== screen) {
@@ -180,7 +176,7 @@ export default function App() {
           <button
             className="brand"
             aria-label="MyChords home"
-            disabled={loading}
+            disabled={loading || store.savingShared}
             onClick={goHome}
           >
             <span className="brand-icon">
@@ -195,7 +191,7 @@ export default function App() {
         <nav aria-label="Main navigation">
           <button
             className={route.kind === "songs" ? "nav-link active" : "nav-link"}
-            disabled={loading}
+            disabled={loading || store.savingShared}
             onClick={goSongs}
           >
             <BookOpen size={16} />
@@ -203,10 +199,12 @@ export default function App() {
           </button>
           <button
             className="nav-link explore-nav"
-            disabled={blocked}
+            disabled={blocked || store.savingShared}
             onClick={(e) => {
               e.currentTarget.focus();
-              openPicker(store.draft?.sections[0]?.id ?? "new");
+              if (store.sharedPreview) {
+                transition(() => { navigate({ kind: "library" }); openPicker("new"); });
+              } else openPicker(store.draft?.sections[0]?.id ?? "new");
             }}
           >
             Chord library
@@ -216,7 +214,7 @@ export default function App() {
         <button
           className="header-new icon-button"
           onClick={createSong}
-          disabled={blocked}
+          disabled={blocked || store.savingShared}
           aria-label="New song"
         >
           <Plus size={21} />
@@ -257,8 +255,21 @@ export default function App() {
             </button>
           </div>
         </main>
-      ) : store.sharedLink ? (
-        <ShareHandoff link={store.sharedLink.url} name={store.sharedLink.name} onContinue={() => void store.importSharedLink(store.sharedLink!.url)} />
+      ) : store.sharedPreview ? (
+        <SharedPreview key={store.sharedPreview.link} content={store.sharedPreview.content} link={store.sharedPreview.link}
+          playlists={store.library.playlists ?? []} playback={audio.state} strumSpeedControl={strumSpeedControl}
+          onPlay={audio.play} onStop={audio.stop} onClose={() => transition(() => store.dismissShared())}
+          onSave={async (content, destination) => {
+            const saved = await store.saveShared(content, destination);
+            if (!saved.ok) return saved.message;
+            audio.stop();
+            const params = new URLSearchParams(window.location.search);
+            params.delete("song"); params.delete("playlist");
+            if (saved.result.kind === "song") navigate({ kind: "song", id: saved.result.song.id });
+            else { setSelectedPlaylistId(saved.result.playlist.id); navigate({ kind: "songs", page: 1 }); }
+            if (params.size) window.history.replaceState(window.history.state, "", window.location.pathname + "?" + params.toString());
+            return null;
+          }} />
       ) : route.kind === "song" && store.draft?.id === route.id ? (
         <SongEditor
           key={store.draft.id}
@@ -287,11 +298,9 @@ export default function App() {
           onRemoveChord={(sectionId, entryId) => {
             if (store.draft) setRemoveChordTarget({ songId: store.draft.id, sectionId, entryId });
           }}
-          onOpenShared={newSongStart && newSongStart.id === store.draft.id ? (link) => {
-            const current = store.draft!;
-            const untouched = current.name === newSongStart.name &&
-              JSON.stringify(current.sections) === JSON.stringify(newSongStart.sections);
-            return store.importSharedLink(link, untouched ? current.id : null);
+          onOpenShared={newSongStart && newSongStart.id === store.draft.id ? async link => {
+            audio.stop();
+            return store.importSharedLink(link);
           } : undefined}
         />
       ) : route.kind === "library" ? (
@@ -379,13 +388,14 @@ export default function App() {
         <ConfirmDialog title="Open shared link" onCancel={() => { setOpenLink(false); setPasteError(null); }} busy={dialogBusy} actions={
           <button className="button primary" disabled={dialogBusy} onClick={async () => {
             setDialogBusy(true);
+            audio.stop();
             const error = await store.importSharedLink(pastedLink);
             setDialogBusy(false);
             if (error) setPasteError(error);
             else { setOpenLink(false); setPastedLink(""); setPasteError(null); }
-          }}>Open song</button>
+          }}>Open link</button>
         }>
-          <label htmlFor="shared-song-link">Paste a MyChords song link</label>
+          <label htmlFor="shared-song-link">Paste a MyChords song or playlist link</label>
           <input id="shared-song-link" className="shared-link-input" type="url" value={pastedLink} onChange={(event) => { setPastedLink(event.target.value); setPasteError(null); }} autoFocus />
           {pasteError && <p role="alert">{pasteError}</p>}
         </ConfirmDialog>
