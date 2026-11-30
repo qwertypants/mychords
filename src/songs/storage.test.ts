@@ -39,6 +39,12 @@ test("rejects missing references and duplicated IDs", async () => {
   );
   expect((await readLibrary()).kind).toBe("error");
 });
+test("preserves an unreadable playlist record for recovery", async () => {
+  const raw = JSON.stringify({ version: 1, songs: [], playlists: [{ id: "list", name: "Practice", songIds: ["missing"] }] });
+  localStorage.setItem(STORAGE_KEY, raw);
+  expect(await readLibrary()).toMatchObject({ kind: "error", raw });
+  expect(localStorage.getItem(STORAGE_KEY)).toBe(raw);
+});
 test("failed migration and reset preserve the source until a successful commit", async () => {
   const raw = JSON.stringify({ version: 1, songs: [] });
   localStorage.setItem(STORAGE_KEY, raw);

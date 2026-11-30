@@ -28,6 +28,16 @@ function parseLibrary(value: unknown): Library {
       for (const chord of section.chords)
         if (!getVoicing(chord.voicingId)) throw new Error("Missing voicing");
   }
+  for (const playlist of library.playlists ?? []) {
+    if (ids.has(playlist.id)) throw new Error("Duplicate IDs");
+    ids.add(playlist.id);
+    const members = new Set<string>();
+    for (const songId of playlist.songIds) {
+      if (members.has(songId) || !library.songs.some(song => song.id === songId))
+        throw new Error("Invalid playlist member");
+      members.add(songId);
+    }
+  }
   return library;
 }
 
@@ -141,7 +151,13 @@ export async function readLibrary(): Promise<ReadResult> {
 
       const songs = current.library.songs.filter(hasChords);
       if (value !== undefined && songs.length === current.library.songs.length) return current;
-      const ready = { ...current, library: { ...current.library, songs } };
+      const ready = { ...current, library: {
+        ...current.library,
+        songs,
+        ...(current.library.playlists && { playlists: current.library.playlists.map(playlist => ({
+          ...playlist, songIds: playlist.songIds.filter(id => songs.some(song => song.id === id)),
+        })) }),
+      } };
       store.put(ready, KEY);
       return ready;
     }, true);

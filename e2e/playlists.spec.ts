@@ -1,0 +1,142 @@
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { failSongWrites, storedLibrary } from "./song-storage";
+import { activate } from "./activate";
+
+const songs = ["Blue Hour", "Open Road", "Night Drive"].map((name, index) => ({
+  id: "playlist-song-" + index,
+  name,
+  updatedAt: "2026-11-30T00:00:00.000Z",
+  sections: [{ id: "section-" + index, name: "Verse", chords: [{ id: "chord-" + index, voicingId: "C:major:-1,3,2,0,1,0" }] }],
+}));
+
+async function openLibrary(page: Page) {
+  await page.addInitScript(seed => {
+    if (!localStorage.getItem("mychords.library.v1")) {
+      localStorage.setItem("mychords.library.v1", JSON.stringify({ version: 1, songs: seed }));
+    }
+  }, songs);
+  await page.goto("/songs");
+  await expect(page.getByRole("button", { name: "Open Blue Hour" })).toBeVisible();
+}
+
+async function create(page: Page, name: string) {
+  await activate(page.getByRole("button", { name: "New playlist" }));
+  await page.getByRole("dialog", { name: "New playlist" }).getByRole("textbox", { name: "Playlist name" }).fill(name);
+  await activate(page.getByRole("button", { name: "Create playlist" }));
+  await expect(page.getByRole("heading", { name: new RegExp(name) })).toBeVisible();
+}
+
+async function addByTap(page: Page, song: string, names: string[]) {
+  await activate(page.getByRole("button", { name: "Add " + song + " to playlists" }));
+  const dialog = page.getByRole("dialog", { name: "Playlists for " + song });
+  for (const name of names) {
+    const checkbox = dialog.getByRole("checkbox", { name });
+    if (test.info().project.use.hasTouch) await checkbox.tap();
+    else await checkbox.check();
+  }
+  await activate(dialog.getByRole("button", { name: "Save playlists" }));
+  await expect(dialog).toHaveCount(0);
+}
+
+test("create, add to multiple playlists, reorder, remove, and persist", async ({ page }) => {
+  await openLibrary(page);
+  await create(page, "Practice");
+  await create(page, "Setlist");
+  await activate(page.getByRole("button", { name: "Rename Setlist" }));
+  const rename = page.getByRole("dialog", { name: "Rename playlist" });
+  await rename.getByRole("textbox", { name: "Playlist name" }).fill("Gig set");
+  await activate(rename.getByRole("button", { name: "Save name" }));
+  await expect(page.getByRole("button", { name: /Gig set 0/ })).toBeVisible();
+  await activate(page.getByRole("button", { name: /All songs 3/ }));
+  await addByTap(page, "Blue Hour", ["Practice", "Gig set"]);
+  await addByTap(page, "Open Road", ["Gig set"]);
+  await activate(page.getByRole("button", { name: /Gig set 2/ }));
+  await expect(page.locator(".song-list-row")).toHaveCount(2);
+  const handle = page.getByRole("button", { name: "Drag Open Road, position 2" });
+  await handle.focus();
+  await handle.press("Space");
+  await expect(page.locator(".song-drag-overlay")).toBeVisible();
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Space");
+  await expect.poll(() => page.locator(".song-list-name").allTextContents()).toEqual(["Open Road", "Blue Hour"]);
+  await page.waitForTimeout(100);
+  await activate(page.getByRole("button", { name: /Gig set 2/ }));
+  await expect.poll(() => page.locator(".song-list-name").allTextContents()).toEqual(["Open Road", "Blue Hour"]);
+  await activate(page.getByRole("button", { name: "Remove Blue Hour from playlist" }));
+  await expect(page.locator(".song-list-name")).toHaveText(["Open Road"]);
+  await activate(page.getByRole("button", { name: /Practice 1/ }));
+  await expect(page.locator(".song-list-name")).toHaveText(["Blue Hour"]);
+  await activate(page.getByRole("button", { name: "Delete playlist Practice" }));
+  await activate(page.getByRole("dialog", { name: "Delete playlist?" }).getByRole("button", { name: "Delete playlist" }));
+  await expect(page.getByRole("button", { name: /All songs 3/ })).toBeVisible();
+  await activate(page.getByRole("button", { name: "Delete Open Road" }));
+  await activate(page.getByRole("dialog", { name: "Delete this song?" }).getByRole("button", { name: "Delete song" }));
+  await expect.poll(async () => (await storedLibrary(page)).playlists?.[0].songIds).toEqual([]);
+  expect((await storedLibrary(page)).songs).toHaveLength(2);
+  expect((await storedLibrary(page)).playlists).toHaveLength(1);
+});
+
+test("failed playlist writes stay recoverable", async ({ page }) => {
+  await openLibrary(page);
+  await page.evaluate(failSongWrites, "always");
+  await activate(page.getByRole("button", { name: "New playlist" }));
+  const dialog = page.getByRole("dialog", { name: "New playlist" });
+  await dialog.getByRole("textbox", { name: "Playlist name" }).fill("Practice");
+  await activate(dialog.getByRole("button", { name: "Create playlist" }));
+  await expect(dialog.getByRole("alert")).toContainText("Could not save");
+  expect((await storedLibrary(page)).playlists).toBeUndefined();
+  await page.evaluate(() => (window as typeof window & { restoreStorage?: () => void }).restoreStorage?.());
+  await activate(dialog.getByRole("button", { name: "Create playlist" }));
+  await expect(page.getByRole("heading", { name: /Practice/ })).toBeVisible();
+  expect((await storedLibrary(page)).playlists).toHaveLength(1);
+});
+
+test("playlist controls fit a narrow phone in light and dark", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "Narrow phone layout");
+  await page.setViewportSize({ width: 320, height: 700 });
+  await openLibrary(page);
+  await create(page, "A long practice playlist name");
+  await activate(page.getByRole("button", { name: /All songs 3/ }));
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await expect(page.getByRole("button", { name: "New playlist" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add Blue Hour to playlists" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: "artifacts/playlist-320-" + colorScheme + ".png" });
+  }
+});
+
+test("pointer and phone touch can add a song by dropping on a playlist name", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "webkit-mobile", "Touch protocol is Chromium-only");
+  await openLibrary(page);
+  await create(page, "Practice");
+  await activate(page.getByRole("button", { name: /All songs 3/ }));
+  const handle = page.getByRole("button", { name: "Drag Blue Hour, position 1" });
+  const target = page.getByRole("button", { name: /Practice 0/ });
+  const start = await handle.boundingBox();
+  const end = await target.boundingBox();
+  if (!start || !end) throw new Error("Missing drag bounds");
+  const from = { x: start.x + start.width / 2, y: start.y + start.height / 2 };
+  const to = { x: end.x + end.width / 2, y: end.y + end.height / 2 };
+  if (testInfo.project.name === "mobile") {
+    const session = await page.context().newCDPSession(page);
+    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+    await page.waitForTimeout(230);
+    for (let i = 1; i <= 15; i++) {
+      await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: from.x + (to.x - from.x) * i / 15, y: from.y + (to.y - from.y) * i / 15 }] });
+    }
+    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  } else {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 10, from.y, { steps: 3 });
+    await page.mouse.move(to.x, to.y, { steps: 15 });
+    await page.mouse.up();
+  }
+  await expect.poll(async () => (await storedLibrary(page)).playlists?.[0].songIds).toEqual(["playlist-song-0"]);
+  await page.reload();
+  await activate(page.getByRole("button", { name: /Practice 1/ }));
+  await expect(page.locator(".song-list-name")).toHaveText(["Blue Hour"]);
+});

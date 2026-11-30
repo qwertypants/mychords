@@ -37,6 +37,7 @@ export default function App() {
     setRoute({ kind: "song", id: song.id });
   }, []);
   const store = useSongLibrary(importSong);
+  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
   const audio = usePlayback();
   const strumSpeedControl = (
     <StrumSpeedSelect speed={audio.strumSpeed} onChange={audio.changeStrumSpeed} />
@@ -304,11 +305,21 @@ export default function App() {
       ) : route.kind === "songs" ? (
         <SongsPage
           songs={store.library.songs}
+          playlists={store.library.playlists ?? []}
+          selectedId={selectedPlaylistId}
+          onSelect={setSelectedPlaylistId}
           page={route.page}
           onPage={(page) => navigate({ kind: "songs", page })}
           onNew={createSong}
           onOpen={(s) => transition(() => navigate({ kind: "song", id: s.id }))}
           onDelete={setDeleteTarget}
+          onCreatePlaylist={store.createPlaylist}
+          onRenamePlaylist={store.renamePlaylist}
+          onDeletePlaylist={store.deletePlaylist}
+          onAdd={store.addToPlaylist}
+          onRemove={store.removeFromPlaylist}
+          onMove={store.moveInPlaylist}
+          playlistError={store.playlistError}
         />
       ) : (
         <main className="recovery" id="main-content" tabIndex={-1}>
@@ -324,6 +335,10 @@ export default function App() {
           <button className="button secondary" onClick={() => void store.saveDraft()}>Retry saving</button>
         </div>
       )}
+      {store.playlistError && <div className="storage-error" role="alert">
+        {store.playlistError}
+        {store.canRetryPlaylistSave && <button className="button secondary" onClick={() => void store.retryPlaylistSave()}>Retry playlist save</button>}
+      </div>}
       <PwaControls dirty={store.dirty || dialogBusy} />
       <footer className="app-footer">
         <span>
