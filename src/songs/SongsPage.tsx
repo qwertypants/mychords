@@ -3,6 +3,7 @@ import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, poin
 import type { KeyboardCoordinateGetter } from "@dnd-kit/core";
 import { ArrowUpRight, GripVertical, ListPlus, Pencil, Plus, Trash2, X } from "lucide-react";
 import { ConfirmDialog } from "../ConfirmDialog";
+import { SongPlaylistDialog } from "./SongPlaylistDialog";
 import type { Playlist, Song } from "./types";
 
 const PAGE_SIZE = 12;
@@ -68,7 +69,6 @@ export function SongsPage({ songs, playlists, selectedId, page, onPage, onSelect
   const [edit, setEdit] = useState<{ kind: "create" | "rename" | "delete"; playlist?: Playlist } | null>(null);
   const [name, setName] = useState("");
   const [manage, setManage] = useState<Song | null>(null);
-  const [membership, setMembership] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -113,20 +113,6 @@ export function SongsPage({ songs, playlists, selectedId, page, onPage, onSelect
   }
   function openManage(song: Song) {
     setManage(song);
-    setMembership(playlists.filter(playlist => playlist.songIds.includes(song.id)).map(playlist => playlist.id));
-  }
-  async function saveMembership() {
-    if (!manage) return;
-    setBusy(true);
-    let saved = true;
-    for (const playlist of playlists) {
-      const chosen = membership.includes(playlist.id);
-      const has = playlist.songIds.includes(manage.id);
-      if (chosen !== has) saved = await (chosen ? onAdd(playlist.id, manage.id) : onRemove(playlist.id, manage.id));
-      if (!saved) break;
-    }
-    setBusy(false);
-    if (saved) setManage(null);
   }
   async function saveEdit() {
     if (!edit) return;
@@ -222,14 +208,7 @@ export function SongsPage({ songs, playlists, selectedId, page, onPage, onSelect
           onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void saveEdit(); } }} /></label>}
       {playlistError && <p role="alert">{playlistError}</p>}
     </ConfirmDialog>}
-    {manage && <ConfirmDialog title={"Playlists for " + title(manage)} busy={busy} onCancel={() => setManage(null)}
-      actions={<button className="button primary" disabled={busy} onClick={() => void saveMembership()}>Save playlists</button>}>
-      {playlists.length ? <div className="playlist-choices">{playlists.map(playlist => <label key={playlist.id}>
-        <input type="checkbox" checked={membership.includes(playlist.id)}
-          onChange={event => setMembership(previous => event.target.checked ? [...previous, playlist.id] : previous.filter(id => id !== playlist.id))} />
-        <span>{playlist.name}</span>
-      </label>)}</div> : <p>Create a playlist first, then add this song.</p>}
-      {playlistError && <p role="alert">{playlistError}</p>}
-    </ConfirmDialog>}
+    {manage && <SongPlaylistDialog song={manage} playlists={playlists} onAdd={onAdd} onRemove={onRemove}
+      error={playlistError} onClose={() => setManage(null)} />}
   </DndContext>;
 }
