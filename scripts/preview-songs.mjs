@@ -6,7 +6,7 @@ const serialized = JSON.stringify(JSON.stringify(library)).replaceAll("<", "\\u0
 const port = 4181;
 
 const server = await createServer({
-  server: { host: "0.0.0.0", port, strictPort: true },
+  server: { host: "127.0.0.1", port, strictPort: true },
   plugins: [{
     name: "sample-song-preview",
     configureServer(vite) {
