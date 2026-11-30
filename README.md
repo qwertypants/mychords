@@ -39,13 +39,15 @@ Chord imports are reproducible from the checked-in source. Audio imports downloa
 
 ## Saving and privacy
 
-Songs use `localStorage` under `mychords.library.v1`. There is no account, server database or synchronization. Clearing browser data removes songs. A private browsing session may discard them when closed. Keep important ideas elsewhere too.
+Songs and playlists use IndexedDB in this browser. Older `localStorage` libraries migrate automatically. There is no account, server database or synchronization. Clearing browser data removes songs. A private browsing session may discard them when closed. Keep important ideas elsewhere too.
 
-Each saved song opens at `/songs/<id>` (or `/mychords/songs/<id>` on GitHub Pages). These ID links work only where that browser has the song. Use Share in the song editor to copy a portable snapshot link for another browser or device.
+Each saved song opens at `/songs/<id>` (or `/mychords/songs/<id>` on GitHub Pages). These ID links work only where that browser has the song. Use Share in the song editor, or beside a selected playlist, to copy a portable snapshot link for another browser or device. Playlist links include all their songs in order.
+
+Shared links open a preview without saving anything. Choose **Save to My Songs**, **Save to playlist** (existing or new), or **Add playlist**. Saving to a playlist also saves the song in My Songs. Exact matching songs are reused; changed versions are saved separately. Imports are independent snapshots, so later sender edits do not update your copy. Playlist links are compressed and limited to 8,000 characters; an oversized playlist shows an error instead of sharing an incomplete copy.
 
 A damaged or unsupported saved library is preserved, with options to download its raw contents, retry, or explicitly replace it. Failed writes keep the draft in memory and mark it unsaved. Unsaved navigation offers Save, Discard and Cancel.
 
-This version uses standard six-string tuning, no capo or alternate tunings. It does not include song deletion, chord editing or song import/export.
+This version uses standard six-string tuning, no capo or alternate tunings.
 
 ## Install and use offline
 

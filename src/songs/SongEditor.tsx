@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { Plus, ArrowLeft, Check, Share2, Trash2, ListMusic, ListPlus, Square } from "lucide-react";
+import { useRef, useState } from "react";
+import { Plus, ArrowLeft, Trash2, ListMusic, ListPlus, Square } from "lucide-react";
 import type { Playlist, Song } from "./types";
 import type { Voicing } from "../chords/types";
 import type { PlaybackState, PreviewItem } from "../audio/guitar";
@@ -16,27 +16,11 @@ import {
   renameSection,
 } from "./commands";
 import { useViewEntrance } from "../motion";
+import { ShareButton } from "./ShareButton";
 import { createShareUrl } from "./share";
 import { appRoot } from "./routes";
 import { getVoicing } from "../chords/catalog";
 import { randomSongChord, complementaryChord } from "./chordSuggestions";
-
-const SHARE_FEEDBACK_DURATION = 1500;
-
-function copyLinkWithLegacyClipboard(link: string): boolean {
-  const field = document.createElement("textarea");
-  field.value = link;
-  field.readOnly = true;
-  field.style.position = "fixed";
-  field.style.opacity = "0";
-  document.body.appendChild(field);
-  field.select();
-  try {
-    return document.execCommand("copy");
-  } finally {
-    field.remove();
-  }
-}
 
 export function SongEditor({
   song,
@@ -97,51 +81,6 @@ export function SongEditor({
     setPlaybackTarget(null);
     onStop();
   }
-  const [shareMessage, setShareMessage] = useState("");
-  const [shareCopied, setShareCopied] = useState(false);
-  const shareFeedbackTimer = useRef<number | null>(null);
-  useEffect(() => () => {
-    if (shareFeedbackTimer.current !== null) window.clearTimeout(shareFeedbackTimer.current);
-  }, []);
-
-  async function share() {
-    setShareMessage("");
-    setShareCopied(false);
-    if (shareFeedbackTimer.current !== null) {
-      window.clearTimeout(shareFeedbackTimer.current);
-      shareFeedbackTimer.current = null;
-    }
-    let link: string;
-    try {
-      link = createShareUrl(song, new URL(appRoot(), window.location.href).href);
-    } catch (error) {
-      setShareMessage((error as Error).message);
-      return;
-    }
-    let copied = false;
-    try {
-      await navigator.clipboard.writeText(link);
-      copied = true;
-    } catch {
-      try {
-        copied = copyLinkWithLegacyClipboard(link);
-      } catch {
-        copied = false;
-      }
-    }
-    if (!copied) {
-      setShareMessage("Could not copy link. Allow clipboard access and try again.");
-      return;
-    }
-    if (shareFeedbackTimer.current !== null) {
-      window.clearTimeout(shareFeedbackTimer.current);
-    }
-    setShareCopied(true);
-    shareFeedbackTimer.current = window.setTimeout(() => {
-      setShareCopied(false);
-      shareFeedbackTimer.current = null;
-    }, SHARE_FEEDBACK_DURATION);
-  }
   const heading = useRef<HTMLDivElement>(null);
   useViewEntrance(heading);
   return (
@@ -181,26 +120,13 @@ export function SongEditor({
             title={canManagePlaylists ? "Add to playlists" : "Add a chord to save this song first"}>
             <ListPlus size={20} aria-hidden="true" />
           </button>
-          <button
-            className="icon-button share-button"
-            onClick={share}
-            aria-label="Share"
-            aria-describedby={shareCopied ? "share-copied-tooltip" : undefined}
-          >
-            {shareCopied ? <Check size={20} aria-hidden="true" /> : <Share2 size={20} aria-hidden="true" />}
-            {shareCopied && (
-              <span className="share-tooltip" id="share-copied-tooltip" role="tooltip">
-                Copied
-              </span>
-            )}
-          </button>
+          <ShareButton createLink={() => createShareUrl(song, new URL(appRoot(), window.location.href).href)} />
           <button className="icon-button song-delete-button" onClick={onDelete} aria-label="Delete song">
             <Trash2 size={20} aria-hidden="true" />
           </button>
         </div>
       </div>
       {saving && <span className="sr-only" role="status">Saving song…</span>}
-      <p className="share-status" role="status">{shareMessage}</p>
       {playback.status === "error" && <p role="alert">{playback.message}</p>}
       {strumSpeedControl && <StickyStrumSpeed>
         {strumSpeedControl}
@@ -272,10 +198,10 @@ export function SongEditor({
           setLinkError(await onOpenShared(sharedLink));
           setOpeningLink(false);
         }}>
-          <label htmlFor="editor-shared-link">Open a shared song link</label>
+          <label htmlFor="editor-shared-link">Open a shared song or playlist link</label>
           <div className="editor-shared-link-row">
-            <input id="editor-shared-link" type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} value={sharedLink} onChange={(event) => { setSharedLink(event.target.value); setLinkError(null); }} placeholder="Paste song link" />
-            <button className="button secondary" type="submit" disabled={openingLink}>Open song</button>
+            <input id="editor-shared-link" type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} value={sharedLink} onChange={(event) => { setSharedLink(event.target.value); setLinkError(null); }} placeholder="Paste shared link" />
+            <button className="button secondary" type="submit" disabled={openingLink}>Open link</button>
           </div>
           {linkError && <p role="alert">{linkError}</p>}
         </form>

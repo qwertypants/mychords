@@ -11,6 +11,7 @@ export const songSchema = z.object({
   name: z.string().max(200),
   sections: z.array(sectionSchema),
   updatedAt: z.iso.datetime(),
+  keepEmpty: z.literal(true).optional(),
 });
 export const playlistSchema = z.object({
   id,

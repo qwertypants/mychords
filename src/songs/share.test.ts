@@ -50,3 +50,56 @@ describe("song links", () => {
     expect(() => createShareUrl(large, origin)).toThrow(/too large/);
   });
 });
+
+import { zlibSync } from "fflate";
+import { createPlaylistShareUrl, readSharedContent, MAX_PLAYLIST_BYTES } from "./share";
+
+function compressedLink(value: unknown) {
+  const bytes = zlibSync(new TextEncoder().encode(JSON.stringify(value)));
+  return origin + "?playlist=1." + btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join("")).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}
+
+it("roundtrips compressed playlists in membership order with all exact song contents", () => {
+  const a = song(), b = song(); b.name = "Second";
+  const link = createPlaylistShareUrl({ id: "playlist", name: "Café 🎸 set", songIds: [b.id, a.id] }, [a, b], origin);
+  const content = readSharedContent(link);
+  expect(content?.kind).toBe("playlist");
+  if (content?.kind !== "playlist") throw new Error("Expected playlist");
+  expect(content.name).toBe("Café 🎸 set");
+  expect(content.songs.map(item => item.name)).toEqual(["Second", a.name]);
+  expect(content.songs[1].sections.map(section => [section.name, section.chords.map(chord => chord.voicingId)]))
+    .toEqual(a.sections.map(section => [section.name, section.chords.map(chord => chord.voicingId)]));
+  expect(content.songs[1].id).not.toBe(a.id);
+  expect(readSharedContent(createShareUrl(a, origin))).toMatchObject({ kind: "song", song: { name: a.name } });
+});
+
+it("supports empty playlists and refuses missing songs instead of silently dropping them", () => {
+  expect(readSharedContent(createPlaylistShareUrl({ id: "p", name: "Empty", songIds: [] }, [], origin)))
+    .toEqual({ kind: "playlist", name: "Empty", songs: [] });
+  expect(() => createPlaylistShareUrl({ id: "p", name: "Broken", songIds: ["missing"] }, [], origin)).toThrow(/missing song/);
+});
+
+it("rejects ambiguous links, invalid compression, unsupported versions and unknown voicings", () => {
+  const good = compressedLink({ version: 1, name: "Set", songs: [] });
+  for (const link of [good + "&song=a", good + "&playlist=a", origin + "?playlist=2.aaaa", origin + "?playlist=1.aaaa",
+    compressedLink({ version: 2, name: "Set", songs: [] }),
+    compressedLink({ version: 1, name: "Set", songs: [{ version: 1, name: "Song", sections: [{ name: "Verse", chords: ["unknown"] }] }] }),
+  ]) expect(() => readSharedContent(link)).toThrow(/invalid/);
+});
+
+it("bounds decompression and refuses oversized playlist creation without truncation", () => {
+  expect(() => readSharedContent(compressedLink({ name: "x".repeat(MAX_PLAYLIST_BYTES) }))).toThrow(/too large/);
+  const large = song(); large.sections = Array.from({ length: 10000 }, () => large.sections[0]);
+  expect(() => createPlaylistShareUrl({ id: "p", name: "Large", songIds: [large.id] }, [large], origin)).toThrow(/too large/);
+  expect(() => readSharedContent(origin + "?playlist=" + "a".repeat(MAX_SHARE_URL))).toThrow();
+});
+
+
+it("rejects truncated or checksum-corrupted compressed playlists", () => {
+  const bytes = zlibSync(new TextEncoder().encode(JSON.stringify({ version: 1, name: "Set", songs: [] })));
+  const link = (data: Uint8Array) => origin + "?playlist=1." + btoa(Array.from(data, byte => String.fromCharCode(byte)).join(""))
+    .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  expect(() => readSharedContent(link(bytes.subarray(0, -3)))).toThrow(/invalid/);
+  const corrupted = bytes.slice(); corrupted[corrupted.length - 1] ^= 1;
+  expect(() => readSharedContent(link(corrupted))).toThrow(/invalid/);
+});

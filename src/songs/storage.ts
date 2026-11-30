@@ -149,7 +149,7 @@ export async function readLibrary(): Promise<ReadResult> {
           : { library: parseLibrary(JSON.parse(legacyRaw)), legacyRaw };
       }
 
-      const songs = current.library.songs.filter(hasChords);
+      const songs = current.library.songs.filter(song => hasChords(song) || song.keepEmpty);
       if (value !== undefined && songs.length === current.library.songs.length) return current;
       const ready = { ...current, library: {
         ...current.library,

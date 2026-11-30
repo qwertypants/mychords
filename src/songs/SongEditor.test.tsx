@@ -224,7 +224,8 @@ test("failed share copy does not open a modal", async () => {
     });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-    expect(screen.getByText("Could not copy link. Allow clipboard access and try again.")).toBeInTheDocument();
+    expect(screen.getByText("Could not copy link. Select and copy it below.")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Share link" })).toHaveAttribute("value", expect.stringContaining("?song="));
   } finally {
     if (clipboardDescriptor) Object.defineProperty(navigator, "clipboard", clipboardDescriptor);
     else Reflect.deleteProperty(navigator, "clipboard");
