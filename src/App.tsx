@@ -266,6 +266,11 @@ export default function App() {
           onChange={change}
           onBack={goSongs}
           onDelete={() => setDeleteTarget(store.draft)}
+          playlists={store.library.playlists ?? []}
+          canManagePlaylists={store.library.songs.some(song => song.id === store.draft?.id)}
+          onAddToPlaylist={store.addToPlaylist}
+          onRemoveFromPlaylist={store.removeFromPlaylist}
+          playlistError={store.playlistError}
           onAdd={openPicker}
           onBrowseChord={(sectionId, entryId, root) => {
             if (!store.draft) return;

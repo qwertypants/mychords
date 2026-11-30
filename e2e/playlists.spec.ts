@@ -78,6 +78,38 @@ test("create, add to multiple playlists, reorder, remove, and persist", async ({
   expect((await storedLibrary(page)).playlists).toHaveLength(1);
 });
 
+test("manage playlist membership from a saved song", async ({ page }) => {
+  await openLibrary(page);
+  await create(page, "Practice");
+  await activate(page.getByRole("button", { name: /All songs 3/ }));
+  await activate(page.getByRole("button", { name: "Open Blue Hour" }));
+  if (test.info().project.name === "mobile") {
+    await page.setViewportSize({ width: 320, height: 700 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+  const button = page.getByRole("button", { name: "Add to playlists" });
+  await expect(button).toBeVisible();
+  await activate(button);
+  const dialog = page.getByRole("dialog", { name: "Playlists for Blue Hour" });
+  const choice = dialog.getByRole("checkbox", { name: "Practice" });
+  if (test.info().project.use.hasTouch) await choice.tap();
+  else await choice.check();
+  await activate(dialog.getByRole("button", { name: "Save playlists" }));
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await storedLibrary(page)).playlists?.[0].songIds).toEqual(["playlist-song-0"]);
+
+  await page.reload();
+  await activate(page.getByRole("button", { name: "Add to playlists" }));
+  const reopened = page.getByRole("dialog", { name: "Playlists for Blue Hour" });
+  const selected = reopened.getByRole("checkbox", { name: "Practice" });
+  await expect(selected).toBeChecked();
+  if (test.info().project.use.hasTouch) await selected.tap();
+  else await selected.uncheck();
+  await activate(reopened.getByRole("button", { name: "Save playlists" }));
+  await expect.poll(async () => (await storedLibrary(page)).playlists?.[0].songIds).toEqual([]);
+  expect((await storedLibrary(page)).songs).toHaveLength(3);
+});
+
 test("failed playlist writes stay recoverable", async ({ page }) => {
   await openLibrary(page);
   await page.evaluate(failSongWrites, "always");

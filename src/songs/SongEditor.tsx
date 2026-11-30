@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Plus, ArrowLeft, Check, Share2, Trash2, ListMusic, Square } from "lucide-react";
-import type { Song } from "./types";
+import { Plus, ArrowLeft, Check, Share2, Trash2, ListMusic, ListPlus, Square } from "lucide-react";
+import type { Playlist, Song } from "./types";
 import type { Voicing } from "../chords/types";
 import type { PlaybackState, PreviewItem } from "../audio/guitar";
 import { songPreview } from "./preview";
 import { SectionEditor } from "./SectionEditor";
+import { SongPlaylistDialog } from "./SongPlaylistDialog";
 import { SongChordDnd } from "./SongChordDnd";
 import { StickyStrumSpeed } from "./StickyStrumSpeed";
 import {
@@ -42,6 +43,11 @@ export function SongEditor({
   onChange,
   onBack,
   onDelete,
+  playlists,
+  canManagePlaylists,
+  onAddToPlaylist,
+  onRemoveFromPlaylist,
+  playlistError,
   onAdd,
   onBrowseChord,
   onHear,
@@ -58,6 +64,11 @@ export function SongEditor({
   onChange: (s: Song) => void;
   onBack: () => void;
   onDelete: () => void;
+  playlists: Playlist[];
+  canManagePlaylists: boolean;
+  onAddToPlaylist: (playlistId: string, songId: string) => Promise<boolean>;
+  onRemoveFromPlaylist: (playlistId: string, songId: string) => Promise<boolean>;
+  playlistError: string | null;
   onAdd: (sectionId: string) => void;
   onBrowseChord: (sectionId: string, entryId: string, root: string) => void;
   onHear: (v: Voicing, entryId: string, stringIndex?: number) => void;
@@ -71,6 +82,7 @@ export function SongEditor({
   saving: boolean;
 }) {
   const [addition, setAddition] = useState<{ entryId: string; message: string } | null>(null);
+  const [playlistOpen, setPlaylistOpen] = useState(false);
   const songChords = song.sections.flatMap(section => section.chords);
   const [sharedLink, setSharedLink] = useState("");
   const [linkError, setLinkError] = useState<string | null>(null);
@@ -164,6 +176,11 @@ export function SongEditor({
           </h1>
         </div>
         <div className="song-actions">
+          <button className="icon-button" onClick={() => setPlaylistOpen(true)}
+            disabled={!canManagePlaylists} aria-label="Add to playlists"
+            title={canManagePlaylists ? "Add to playlists" : "Add a chord to save this song first"}>
+            <ListPlus size={20} aria-hidden="true" />
+          </button>
           <button
             className="icon-button share-button"
             onClick={share}
@@ -267,6 +284,8 @@ export function SongEditor({
         A place for your chord ideas. Drag the handles to rearrange chords or move them between sections; use
         the arrows to try other shapes.
       </p>
+      {playlistOpen && <SongPlaylistDialog song={song} playlists={playlists} onAdd={onAddToPlaylist}
+        onRemove={onRemoveFromPlaylist} error={playlistError} onClose={() => setPlaylistOpen(false)} />}
     </main>
   );
 }
