@@ -185,6 +185,7 @@ test("combines chord types and toggles back to All", () => {
   fireEvent.click(minor);
   expect(screen.getByRole("region", { name: /^Major \d+/ })).toBeInTheDocument();
   expect(screen.getByRole("region", { name: /^Minor \d+/ })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: /^C chords/ })).not.toBeInTheDocument();
   expect(major).toHaveAttribute("aria-pressed", "true");
   expect(minor).toHaveAttribute("aria-pressed", "true");
   expect(all).toHaveAttribute("aria-pressed", "false");
@@ -240,6 +241,8 @@ test("category sections paginate independently and open only one Shapes view for
   fireEvent.click(screen.getByRole("button", { name: "Sevenths" }));
   const major = screen.getByRole("region", { name: /^Major \d+/ });
   const sevenths = screen.getByRole("region", { name: /^Sevenths \d+/ });
+  expect(within(major).getByRole("heading", { name: /^C chords/ })).toBeInTheDocument();
+  expect(within(sevenths).getByRole("heading", { name: /^C chords/ })).toBeInTheDocument();
   expect(within(major).getAllByRole("button", { name: /^Hear / })).toHaveLength(24);
   expect(within(sevenths).getAllByRole("button", { name: /^Hear / })).toHaveLength(24);
   fireEvent.click(within(major).getByRole("button", { name: "Show more Major chords" }));

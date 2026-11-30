@@ -218,8 +218,9 @@ export function ChordPicker({
     const visible = source.filter(group => group.root === r);
     const rootGroups = shown.filter(group => group.root === r);
     const expandedGroup = expanded?.startsWith(`${scope}|`) ? expanded.slice(scope.length + 1) : null;
-    return rootGroups.length > 0 && <section key={r} className="chord-root-section" aria-label={r + " chords"}>
-      <h3>{r} chords <span>{visible.length}</span></h3>
+    const showRootHeading = categories.length < 2 || !root;
+    return rootGroups.length > 0 && <section key={r} className="chord-root-section" aria-label={showRootHeading ? r + " chords" : undefined}>
+      {showRootHeading && <h3>{r} chords <span>{visible.length}</span></h3>}
       <ChordGroups selectionAction={selectionAction} groups={rootGroups} expanded={expandedGroup} dialog={dialogElement} onExpand={id => {
         setExpanded(id ? `${scope}|${id}` : null);
         if (id) {
