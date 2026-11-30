@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { waitForAutosave } from "./song-storage";
 import { activate, expandFilters } from "./activate";
 
 test("note labels follow the fingering everywhere a chord chart appears", async ({ page }) => {
@@ -35,6 +36,7 @@ test("note labels follow the fingering everywhere a chord chart appears", async 
   await expect(page.locator(".song-chord .chord-tone-key")).toHaveCount(0);
   await expect(labels).toHaveText(["C", "G", "C", "E", "G", "C"]);
   for (const label of await labels.all()) await expect(label).toBeVisible();
+  await waitForAutosave(page);
   await page.reload();
   await expect(page.getByLabel("Song name", { exact: true })).toHaveValue("Note labels");
   await expect(labels).toHaveText(["C", "G", "C", "E", "G", "C"]);

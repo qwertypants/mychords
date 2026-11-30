@@ -5,7 +5,7 @@ import { midiForFrets, positionOf } from "./pitch";
 import { planStrums } from "../audio/guitar";
 import { addChord, addSection, newSong } from "../songs/commands";
 import { createShareUrl, readSharedSong } from "../songs/share";
-import { readLibrary, writeLibrary } from "../songs/storage";
+import { readLibrary, updateLibrary } from "../songs/storage";
 import definitions from "./extended-definitions.json";
 
 const intervals: Record<string, number[]> = {
@@ -53,7 +53,7 @@ test("explicit eleventh and thirteenth survive, and omissions describe the actua
 });
 
 
-test("new and legacy shapes survive storage and sharing with exact audio pitches", () => {
+test("new and legacy shapes survive storage and sharing with exact audio pitches", async () => {
   const id = "B:m11add13:-1,-1,2,2,3,4";
   const shape = catalog.find(v => v.id === id);
   if (!shape) throw new Error("Missing extended fixture");
@@ -61,9 +61,9 @@ test("new and legacy shapes survive storage and sharing with exact audio pitches
   let song = addSection(newSong("Colors"), "Verse");
   song = addChord(addChord(song, song.sections[0].id, id), song.sections[0].id, "C:major:-1,3,2,0,1,0");
   const library = { version: 1 as const, songs: [song] };
-  const store = { value: "", getItem() { return this.value; }, setItem(_key: string, value: string) { this.value = value; } };
-  expect(writeLibrary(store, library)).toEqual({ ok: true });
-  expect(readLibrary(store)).toEqual({ kind: "ok", library });
+  await readLibrary();
+  expect(await updateLibrary(() => library)).toEqual({ ok: true, library });
+  expect(await readLibrary()).toEqual({ kind: "ok", library });
   const copy = readSharedSong(createShareUrl(song, "https://example.test/mychords/"));
   expect(copy?.sections[0].chords.map(c => c.voicingId)).toEqual([id, "C:major:-1,3,2,0,1,0"]);
 });

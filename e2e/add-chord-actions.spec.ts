@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { waitForAutosave } from "./song-storage";
 import { readFileSync } from "node:fs";
 
 const catalog: { id: string; label: string }[] = JSON.parse(readFileSync(new URL("../src/chords/voicings.json", import.meta.url), "utf8"));
@@ -57,6 +58,7 @@ test("quick actions append exact shapes, retain focus, and persist across reload
   await expect(page.getByRole("status").filter({ hasText: /^Added / })).toContainText("to Verse, position 6");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const saved = await verse.locator("[data-entry-id]").last().getAttribute("data-voicing");
+  await waitForAutosave(page);
   await page.reload();
   await expect(verse.locator("[data-entry-id]")).toHaveCount(6);
   await expect(verse.locator("[data-entry-id]").last()).toHaveAttribute("data-voicing", saved!);

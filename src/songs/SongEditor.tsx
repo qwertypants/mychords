@@ -52,6 +52,7 @@ export function SongEditor({
   playback,
   strumSpeedControl,
   onOpenShared,
+  saving,
 }: {
   song: Song;
   onChange: (s: Song) => void;
@@ -66,12 +67,14 @@ export function SongEditor({
   onRemoveChord: (sectionId: string, entryId: string) => void;
   playback: PlaybackState;
   strumSpeedControl?: React.ReactNode;
-  onOpenShared?: (link: string) => string | null;
+  onOpenShared?: (link: string) => Promise<string | null>;
+  saving: boolean;
 }) {
   const [addition, setAddition] = useState<{ entryId: string; message: string } | null>(null);
   const songChords = song.sections.flatMap(section => section.chords);
   const [sharedLink, setSharedLink] = useState("");
   const [linkError, setLinkError] = useState<string | null>(null);
+  const [openingLink, setOpeningLink] = useState(false);
   const [playbackTarget, setPlaybackTarget] = useState<
     { kind: "song" } | { kind: "section"; id: string } | null
   >(null);
@@ -179,6 +182,7 @@ export function SongEditor({
           </button>
         </div>
       </div>
+      {saving && <span className="sr-only" role="status">Saving song…</span>}
       <p className="share-status" role="status">{shareMessage}</p>
       {playback.status === "error" && <p role="alert">{playback.message}</p>}
       {strumSpeedControl && <StickyStrumSpeed>
@@ -244,14 +248,17 @@ export function SongEditor({
         Add section
       </button>
       {onOpenShared && (
-        <form className="editor-shared-link" onSubmit={(event) => {
+        <form className="editor-shared-link" onSubmit={async (event) => {
           event.preventDefault();
-          setLinkError(onOpenShared(sharedLink));
+          if (openingLink) return;
+          setOpeningLink(true);
+          setLinkError(await onOpenShared(sharedLink));
+          setOpeningLink(false);
         }}>
           <label htmlFor="editor-shared-link">Open a shared song link</label>
           <div className="editor-shared-link-row">
             <input id="editor-shared-link" type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} value={sharedLink} onChange={(event) => { setSharedLink(event.target.value); setLinkError(null); }} placeholder="Paste song link" />
-            <button className="button secondary" type="submit">Open song</button>
+            <button className="button secondary" type="submit" disabled={openingLink}>Open song</button>
           </div>
           {linkError && <p role="alert">{linkError}</p>}
         </form>

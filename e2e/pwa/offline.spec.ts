@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { storedLibrary, waitForAutosave, failSongWrites, addOpenC } from "../song-storage";
 import type { Page } from "@playwright/test";
 import { activate, expandFilters } from "../activate";
 
@@ -33,6 +34,38 @@ test.beforeEach(async ({ request }) => {
 });
 
 for (const path of ["/", "/mychords/"]) {
+  test(`${path} migrates an existing library and saves edits on a fresh offline launch`, async ({ page, context }) => {
+    await ready(page, path);
+    await expect(page.getByRole("button", { name: "Explore chords", exact: true })).toBeEnabled();
+    await page.evaluate(async () => {
+      await new Promise<void>((resolve, reject) => {
+        const request = indexedDB.deleteDatabase("mychords");
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+        request.onblocked = () => reject(new Error("Song database is still open"));
+      });
+      localStorage.setItem("mychords.library.v1", JSON.stringify({
+        version: 1,
+        songs: [{
+          id: "offline-legacy", name: "Offline legacy", updatedAt: "2026-11-27T12:00:00.000Z",
+          sections: [{ id: "offline-verse", name: "Verse", chords: [{ id: "offline-c", voicingId: "C:major:-1,3,2,0,1,0" }] }],
+        }],
+      }));
+    });
+    await page.close();
+    const installed = await context.newPage();
+    await context.setOffline(true);
+    await installed.goto(`${path}songs/offline-legacy`);
+    const name = installed.getByLabel("Song name", { exact: true });
+    await expect(name).toHaveValue("Offline legacy");
+    expect(await installed.evaluate(() => localStorage.getItem("mychords.library.v1"))).toBeNull();
+    await name.fill("Edited offline");
+    await waitForAutosave(installed);
+    await installed.reload();
+    await expect(name).toHaveValue("Edited offline");
+    await expect(installed.locator("[data-entry-id]")).toHaveAttribute("data-voicing", "C:major:-1,3,2,0,1,0");
+  });
+
   test(`${path} entire app and never-played audio work on a fresh offline page`, async ({ page, context }) => {
     await ready(page, path);
     const registration = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
@@ -111,7 +144,7 @@ for (const path of ["/", "/mychords/"]) {
     const credits = await context.newPage();
     await credits.goto(`${path}credits.html`);
     await expect(credits.getByRole("heading", { name: "Credits & sources" })).toBeVisible();
-    await credits.getByRole("link", { name: "DM Sans", exact: true }).click();
+    await activate(credits.getByRole("link", { name: "DM Sans", exact: true }));
     await expect(credits.locator("body")).toContainText("SIL OPEN FONT LICENSE");
     expect(errors).toEqual([]);
     expect(await installed.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -125,19 +158,21 @@ for (const path of ["/", "/mychords/"]) {
       const cache = await caches.open(`other-app-precache-v2-${location.origin}/neighbor/`);
       await cache.put("/unrelated", new Response("keep"));
     });
-    await activate(page.getByRole("button", { name: "New song", exact: true }).filter({ visible: true }).first());
+    await activate(page.getByRole("main").getByRole("button", { name: "New song", exact: true }).first());
+    await addOpenC(page);
     await page.getByLabel("Song name", { exact: true }).fill("Saved before update");
     await page.getByLabel("Song name", { exact: true }).fill("Autosaved idea");
+    await waitForAutosave(page);
     const second = await context.newPage();
     await second.goto(path);
     await request.post("/__pwa-test/release?version=b");
     await page.evaluate(async () => { await (await navigator.serviceWorker.ready).update(); });
     await expect(page.getByText(/Update ready\./)).toBeVisible();
-    await page.getByRole("button", { name: "Update now" }).click();
+    await activate(page.getByRole("button", { name: "Update now" }));
     await expect(page.getByText(/Close or update your other MyChords windows/)).toBeVisible();
-    await page.getByRole("button", { name: "Later" }).click();
+    await activate(page.getByRole("button", { name: "Later" }));
     await expect(page.getByRole("button", { name: "Update available" })).toBeVisible();
-    await page.getByRole("button", { name: "Update available" }).click();
+    await activate(page.getByRole("button", { name: "Update available" }));
     await expect(page.getByLabel("Song name", { exact: true })).toHaveValue("Autosaved idea");
     await page.close();
     await expect.poll(() => second.evaluate(async () => Boolean((await navigator.serviceWorker.ready).waiting))).toBe(true);
@@ -216,9 +251,10 @@ test("shared query link opens offline under the deployed subpath", async ({ page
   await page.goto("/mychords/?song=" + encoded);
   await expect(page.getByRole("heading", { name: "Open Offline shared song in MyChords" })).toBeVisible();
   expect(page.url()).toContain("?song=");
-  await page.getByRole("button", { name: "Continue in browser" }).click();
+  await activate(page.getByRole("button", { name: "Continue in browser" }));
   await expect(page.getByLabel("Song name", { exact: true })).toHaveValue("Offline shared song");
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("mychords.library.v1")!).songs[0].name)).toBe("Offline shared song");
+  await waitForAutosave(page);
+  expect((await storedLibrary(page)).songs[0].name).toBe("Offline shared song");
   await page.reload();
   await expect(page.getByLabel("Song name", { exact: true })).toHaveValue("Offline shared song");
 });
@@ -228,7 +264,7 @@ test("a direct GitHub Pages song URL loads before service worker installation", 
   await page.addInitScript((songId) => {
     localStorage.setItem("mychords.library.v1", JSON.stringify({
       version: 1,
-      songs: [{ id: songId, name: "Direct link", sections: [], updatedAt: new Date().toISOString() }],
+      songs: [{ id: songId, name: "Direct link", sections: [{ id: "verse", name: "Verse", chords: [{ id: "c", voicingId: "C:major:-1,3,2,0,1,0" }] }], updatedAt: new Date().toISOString() }],
     }));
   }, id);
   const response = await page.goto(`/mychords/songs/${id}`);
@@ -240,12 +276,13 @@ test("a direct GitHub Pages song URL loads before service worker installation", 
 test("a single window applies a ready update and retains its saved song", async ({ page, context, request }) => {
   await ready(page, "/mychords/");
   await page.reload();
-  await activate(page.getByRole("button", { name: "New song", exact: true }).filter({ visible: true }).first());
+  await activate(page.getByRole("main").getByRole("button", { name: "New song", exact: true }).first());
   await page.getByLabel("Song name", { exact: true }).fill("Song before update");
+  await addOpenC(page);
   await request.post("/__pwa-test/release?version=b");
   await page.evaluate(async () => { await (await navigator.serviceWorker.ready).update(); });
   await expect(page.getByRole("button", { name: "Update now" })).toBeVisible();
-  await page.getByRole("button", { name: "Update now" }).click();
+  await activate(page.getByRole("button", { name: "Update now" }));
   await expect.poll(async () => (await (await request.get("/__pwa-test/state")).json()).activeRelease).toBe("b");
   await expect(page.getByLabel("Song name", { exact: true })).toHaveValue("Song before update");
   await context.setOffline(true);
@@ -254,16 +291,11 @@ test("a single window applies a ready update and retains its saved song", async 
 });
 
 test("an unsaved song blocks update activation until saving succeeds", async ({ page, request }) => {
-  await page.addInitScript(() => {
-    const original = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (key, value) {
-      if (key === "mychords.library.v1" && document.documentElement.dataset.failSaving === "yes") throw new Error("storage full");
-      return original.call(this, key, value);
-    };
-  });
+  await page.addInitScript(failSongWrites, "toggle");
   await ready(page, "/mychords/");
   await page.reload();
-  await activate(page.getByRole("button", { name: "New song", exact: true }).filter({ visible: true }).first());
+  await activate(page.getByRole("main").getByRole("button", { name: "New song", exact: true }).first());
+  await addOpenC(page);
   await page.evaluate(() => { document.documentElement.dataset.failSaving = "yes"; });
   await page.getByLabel("Song name", { exact: true }).fill("Unsaved song");
   await request.post("/__pwa-test/release?version=b");
@@ -271,9 +303,9 @@ test("an unsaved song blocks update activation until saving succeeds", async ({ 
   await expect(page.getByRole("button", { name: "Update now" })).toBeDisabled();
   await expect(page.getByText(/Save your song before updating/)).toBeVisible();
   await page.evaluate(() => { delete document.documentElement.dataset.failSaving; });
-  await page.getByRole("button", { name: "Retry saving" }).click();
+  await activate(page.getByRole("button", { name: "Retry saving" }));
   await expect(page.getByRole("button", { name: "Update now" })).toBeEnabled();
-  await page.getByRole("button", { name: "Update now" }).click();
+  await activate(page.getByRole("button", { name: "Update now" }));
   await expect.poll(async () => (await (await request.get("/__pwa-test/state")).json()).activeRelease).toBe("b");
   await expect(page.getByLabel("Song name", { exact: true })).toHaveValue("Unsaved song");
 });
@@ -281,7 +313,7 @@ test("an unsaved song blocks update activation until saving succeeds", async ({ 
 test("a ready update applies on a safe fresh launch", async ({ page, context, request }) => {
   await ready(page, "/mychords/");
   await page.reload();
-  await activate(page.getByRole("button", { name: "New song", exact: true }).filter({ visible: true }).first());
+  await activate(page.getByRole("main").getByRole("button", { name: "New song", exact: true }).first());
   await request.post("/__pwa-test/release?version=b");
   await page.evaluate(async () => { await (await navigator.serviceWorker.ready).update(); });
   await expect(page.getByRole("button", { name: "Update now" })).toBeVisible();

@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
+import { waitForAutosave } from "./song-storage";
 import { readFileSync } from "node:fs";
 
 const catalog: { id: string; label: string }[] = JSON.parse(readFileSync(new URL("../src/chords/voicings.json", import.meta.url), "utf8"));
@@ -81,6 +82,7 @@ test("replacement changes only the chosen card, persists, and add mode still app
     const original = song.sections.flatMap(s => s.chords).find(c => c.id === id)!;
     await expect(page.locator(`[data-entry-id="${id}"]`)).toHaveAttribute("data-voicing", original.voicingId);
   }
+  await waitForAutosave(page);
   await page.reload();
   await expect(card).toHaveAttribute("data-voicing", replacementId!);
   await expect(page.getByRole("region", { name: "Section Verse", exact: true }).locator("[data-entry-id]")).toHaveCount(3);

@@ -4,11 +4,13 @@ export function ConfirmDialog({
   children,
   onCancel,
   actions,
+  busy = false,
 }: {
   title: string;
   children: React.ReactNode;
   onCancel: () => void;
   actions: React.ReactNode;
+  busy?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
@@ -40,7 +42,7 @@ export function ConfirmDialog({
       aria-labelledby="confirm-title"
       onCancel={(e) => {
         e.preventDefault();
-        onCancel();
+        if (!busy) onCancel();
       }}
     >
       <p className="eyebrow">YOUR SONG NOTEBOOK</p>
@@ -48,7 +50,7 @@ export function ConfirmDialog({
       <div className="confirm-copy">{children}</div>
       <div className="confirm-actions">
         {actions}
-        <button ref={cancelButton} className="button secondary" onClick={onCancel} autoFocus>
+        <button ref={cancelButton} className="button secondary" onClick={onCancel} disabled={busy} autoFocus>
           Cancel
         </button>
       </div>

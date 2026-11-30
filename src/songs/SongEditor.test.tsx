@@ -1,7 +1,7 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, test, beforeEach, vi } from "vitest";
 import App from "../App";
-import { STORAGE_KEY } from "./storage";
+import { readLibrary, STORAGE_KEY } from "./storage";
 import { addChord, addSection, newSong } from "./commands";
 import { catalog } from "../chords/catalog";
 HTMLDialogElement.prototype.showModal = function () {
@@ -14,8 +14,24 @@ beforeEach(() => {
   localStorage.clear();
   window.history.replaceState(null, "", "/");
 });
-test("compose, save and reopen a song with exact repeated voicings", () => {
+async function renderReady() {
   const view = render(<App />);
+  await waitFor(() => expect(screen.queryByText("Opening your song library…")).not.toBeInTheDocument());
+  return view;
+}
+
+async function settled() {
+  await waitFor(() => expect(screen.queryByText("Saving song…")).not.toBeInTheDocument());
+}
+
+async function stored() {
+  const result = await readLibrary();
+  if (result.kind !== "ok") throw new Error(result.message);
+  return result.library;
+}
+
+test("compose, save and reopen a song with exact repeated voicings", async () => {
+  const view = await renderReady();
   fireEvent.click(screen.getAllByRole("button", { name: "New song" })[0]);
   fireEvent.change(screen.getByLabelText("Song name", { exact: true }), {
     target: { value: "Idea" },
@@ -33,8 +49,9 @@ test("compose, save and reopen a song with exact repeated voicings", () => {
   fireEvent.click(screen.getByRole("button", { name: "Add C, 8 10 10 9 8 8" }));
   fireEvent.click(screen.getByRole("button", { name: "Close chord library" }));
   expect(screen.queryByRole("button", { name: "Play song" })).not.toBeInTheDocument();
+  await settled();
   view.unmount();
-  render(<App />);
+  await renderReady();
   expect(window.location.pathname).toMatch(/^\/songs\/[^/]+$/);
   expect(screen.getByLabelText("Song name", { exact: true })).toHaveValue(
     "Idea",
@@ -43,12 +60,13 @@ test("compose, save and reopen a song with exact repeated voicings", () => {
   expect(screen.getAllByLabelText("Section name")[1]).toHaveValue("Chorus");
   expect(document.querySelectorAll("[data-entry-id]")).toHaveLength(3);
 });
-test("chordless drafts stay out of the library until their first chord", () => {
-  render(<App />);
+test("chordless drafts stay out of the library until their first chord", async () => {
+  await renderReady();
   fireEvent.click(screen.getAllByRole("button", { name: "New song" })[0]);
   fireEvent.change(screen.getByLabelText("Song name"), { target: { value: "Keep this" } });
   fireEvent.click(screen.getByRole("button", { name: "Add section" }));
-  expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+  await settled();
+  expect((await stored()).songs).toEqual([]);
   expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "All songs" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -57,24 +75,26 @@ test("chordless drafts stay out of the library until their first chord", () => {
   fireEvent.click(screen.getByRole("button", { name: "Add chord" }));
   fireEvent.click(screen.getByRole("button", { name: "Major" }));
   fireEvent.click(screen.getByRole("button", { name: "Add C, -1 3 2 0 1 0" }));
-  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).songs).toHaveLength(1);
+  await settled();
+  expect((await stored()).songs).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Close chord library" }));
   fireEvent.click(screen.getByRole("button", { name: "All songs" }));
   expect(screen.getByRole("button", { name: /^Open / })).toBeInTheDocument();
 });
-test("quick additions retain exact shapes and recover after a failed autosave", () => {
-  const view = render(<App />);
+test("quick additions retain exact shapes and recover after a failed autosave", async () => {
+  const view = await renderReady();
   fireEvent.click(screen.getAllByRole("button", { name: "New song" })[0]);
   fireEvent.click(screen.getByRole("button", { name: "Add chord" }));
   fireEvent.click(screen.getByRole("button", { name: "Major" }));
   fireEvent.click(screen.getByRole("button", { name: "Add C, -1 3 2 0 1 0" }));
   fireEvent.click(screen.getByRole("button", { name: "Close chord library" }));
-  const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("Full"); });
+  await settled();
+  const write = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => { throw new Error("Full"); });
   try {
     const repeat = screen.getByRole("button", { name: "Repeat last chord, C" });
     fireEvent.click(repeat);
     fireEvent.click(repeat);
-    expect(screen.getByRole("alert")).toHaveTextContent("Could not save");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not save");
     const cards = document.querySelectorAll("[data-entry-id]");
     expect(cards).toHaveLength(3);
     expect([...cards].map(card => card.getAttribute("data-voicing"))).toEqual([
@@ -84,27 +104,30 @@ test("quick additions retain exact shapes and recover after a failed autosave", 
     expect(repeat).toHaveFocus();
     write.mockRestore();
     fireEvent.click(screen.getByRole("button", { name: "Retry saving" }));
+    await settled();
     view.unmount();
-    render(<App />);
+    await renderReady();
     expect(document.querySelectorAll("[data-entry-id]")).toHaveLength(3);
   } finally {
     write.mockRestore();
   }
 });
-test("failed autosave keeps the edit and retries it", () => {
-  render(<App />);
+test("failed autosave keeps the edit and retries it", async () => {
+  await renderReady();
   fireEvent.click(screen.getAllByRole("button", { name: "New song" })[0]);
   fireEvent.click(screen.getByRole("button", { name: "Add chord" }));
   fireEvent.click(screen.getByRole("button", { name: "Major" }));
   fireEvent.click(screen.getByRole("button", { name: "Add C, -1 3 2 0 1 0" }));
   fireEvent.click(screen.getByRole("button", { name: "Close chord library" }));
-  const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("Full"); });
+  await settled();
+  const write = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => { throw new Error("Full"); });
   try {
     fireEvent.change(screen.getByLabelText("Song name"), { target: { value: "Recovered idea" } });
-    expect(screen.getByRole("alert")).toHaveTextContent("Could not save");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not save");
     expect(screen.getByLabelText("Song name")).toHaveValue("Recovered idea");
     write.mockRestore();
     fireEvent.click(screen.getByRole("button", { name: "Retry saving" }));
+    await settled();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "All songs" }));
     expect(screen.getByRole("button", { name: "Open Recovered idea" })).toBeInTheDocument();
@@ -113,30 +136,31 @@ test("failed autosave keeps the edit and retries it", () => {
   }
 });
 
-test("startup removes stored chordless songs while preserving songs with chords", () => {
+test("startup removes stored chordless songs while preserving songs with chords", async () => {
   const empty = addSection(newSong("Empty"), "Verse");
   let filled = addSection(newSong("Filled"), "Verse");
   filled = addChord(filled, filled.sections[0].id, catalog[0].id);
   localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, songs: [empty, filled] }));
-  render(<App />);
-  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).songs).toEqual([filled]);
+  await renderReady();
+  expect((await stored()).songs).toEqual([filled]);
   expect(screen.queryByRole("button", { name: "Open Empty" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Open Filled" })).toBeInTheDocument();
 });
 
-test("failed startup cleanup preserves stored data and can be retried", () => {
+test("failed startup migration preserves stored data and can be retried", async () => {
   const empty = addSection(newSong("Empty"), "Verse");
   const original = JSON.stringify({ version: 1, songs: [empty] });
   localStorage.setItem(STORAGE_KEY, original);
-  const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("Full"); });
+  const write = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => { throw new Error("Full"); });
   try {
-    render(<App />);
+    await renderReady();
     expect(localStorage.getItem(STORAGE_KEY)).toBe(original);
-    expect(screen.getByRole("alert")).toHaveTextContent("Could not save");
+    expect(screen.getByRole("button", { name: "Download raw data" })).toBeInTheDocument();
     write.mockRestore();
-    fireEvent.click(screen.getByRole("button", { name: "Retry saving" }));
-    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).songs).toEqual([]);
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Retry$/ }));
+    await screen.findByRole("button", { name: /^Explore chords$/ });
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect((await stored()).songs).toEqual([]);
   } finally {
     write.mockRestore();
   }
@@ -149,9 +173,9 @@ test("share confirms a successful copy and restores the icon after 1.5 seconds",
     configurable: true,
     value: { writeText },
   });
+  await renderReady();
   vi.useFakeTimers();
   try {
-    render(<App />);
     fireEvent.click(screen.getAllByRole("button", { name: "New song" })[0]);
     const share = screen.getByRole("button", { name: "Share" });
 
@@ -192,7 +216,7 @@ test("failed share copy does not open a modal", async () => {
     value: vi.fn().mockReturnValue(false),
   });
   try {
-    render(<App />);
+    await renderReady();
     fireEvent.click(screen.getAllByRole("button", { name: "New song" })[0]);
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Share" }));

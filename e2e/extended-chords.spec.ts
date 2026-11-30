@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { waitForAutosave } from "./song-storage";
 import { activate } from "./activate";
 
 const selected = "B:m11add13:-1,-1,2,2,3,4";
@@ -37,6 +38,7 @@ test("extended shapes retain their exact pitches through preview, save and share
   await activate(card.getByRole("button", { name: "Add Bm11 add13, -1 -1 2 2 3 4", exact: true }));
   await activate(page.getByRole("button", { name: "Close chord library" }));
   await expect(page.locator(`[data-entry-id][data-voicing="${selected}"]`)).toHaveCount(1);
+  await waitForAutosave(page);
   await page.reload();
   await expect(page.locator(`[data-entry-id][data-voicing="${selected}"]`)).toHaveCount(1);
   await activate(page.getByRole("button", { name: "Share", exact: true }));

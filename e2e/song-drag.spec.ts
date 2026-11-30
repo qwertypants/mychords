@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { waitForAutosave } from "./song-storage";
 import type { Page } from "@playwright/test";
 
 const OPEN_C = "C:major:-1,3,2,0,1,0";
@@ -76,6 +77,7 @@ test("keyboard moves between sections, empty sections and positions, and persist
   await page.keyboard.press("Escape");
   await order(page, "Bridge", ["b"]);
   await expect(card(page, "b").locator(".drag-handle")).toBeFocused();
+  await waitForAutosave(page);
   await page.reload();
   await order(page, "Verse", ["a"]);
   await order(page, "Chorus", ["c"]);
@@ -122,6 +124,7 @@ test("pointer inserts before and after chords, appends to empty sections and can
   await expect(page.locator(".is-drop-target")).toHaveCount(0);
   await page.mouse.up();
   await order(page, "Bridge", ["b"]);
+  await waitForAutosave(page);
   await page.reload();
   await order(page, "Chorus", ["c", "a"]);
   await order(page, "Bridge", ["b"]);
@@ -157,6 +160,7 @@ test("touch moves to a different section and scrolls to a distant empty destinat
   await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await order(page, "Verse", ["a"]);
   await order(page, "Bridge", ["b"]);
+  await waitForAutosave(page);
   await page.reload();
   await expect(card(page, "b")).toHaveAttribute("data-voicing", HIGH_C);
   await order(page, "Bridge", ["b"]);

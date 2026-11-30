@@ -36,7 +36,7 @@ export default function App() {
     window.history.replaceState(window.history.state, "", `${songPath(song.id)}${url.search}`);
     setRoute({ kind: "song", id: song.id });
   }, []);
-  const store = useSongLibrary(route.kind === "song" ? route.id : null, importSong);
+  const store = useSongLibrary(importSong);
   const audio = usePlayback();
   const strumSpeedControl = (
     <StrumSpeedSelect speed={audio.strumSpeed} onChange={audio.changeStrumSpeed} />
@@ -59,11 +59,23 @@ export default function App() {
   const [openLink, setOpenLink] = useState(false);
   const [pastedLink, setPastedLink] = useState("");
   const [pasteError, setPasteError] = useState<string | null>(null);
-  const transition = (action: () => void) => {
-    audio.stop();
-    if (store.dirty) setPending({ action });
-    else action();
-  };
+  const [dialogBusy, setDialogBusy] = useState(false);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const routeIntent = useRef(0);
+  const { waitForSave } = store;
+  const { stop } = audio;
+  const transition = useCallback((action: () => void, cancel?: () => void) => {
+    stop();
+    const intent = ++routeIntent.current;
+    const continueNavigation = (saved: boolean) => {
+      if (intent !== routeIntent.current) return;
+      if (saved) action();
+      else setPending({ action, cancel });
+    };
+    const saved = waitForSave();
+    if (typeof saved === "boolean") continueNavigation(saved);
+    else void saved.then(continueNavigation);
+  }, [stop, waitForSave]);
   const navigate = (next: SongRoute) => {
     if (next.kind !== "song" || next.id !== newSongStart?.id) setNewSongStart(null);
     const path = next.kind === "song" ? songPath(next.id) : next.kind === "songs" ? songsPath(next.page) : appRoot();
@@ -85,27 +97,21 @@ export default function App() {
         if (target.kind !== "song" || target.id !== newSongStart?.id) setNewSongStart(null);
         setRoute(target);
       };
-      audio.stop();
-      if (store.dirty) {
-        const currentPath = route.kind === "song" ? songPath(route.id) : route.kind === "songs" ? songsPath(route.page) : appRoot();
-        setPending({
-          action: openTarget,
-          cancel: () => window.history.pushState(window.history.state, "", currentPath),
-        });
-      } else openTarget();
+      const currentPath = route.kind === "song" ? songPath(route.id) : route.kind === "songs" ? songsPath(route.page) : appRoot();
+      void transition(openTarget, () => window.history.pushState(window.history.state, "", currentPath));
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [audio, route, store.dirty, newSongStart]);
+  }, [transition, route, newSongStart]);
+  const routeSong = route.kind === "song" ? store.library.songs.find((item) => item.id === route.id) : undefined;
   useEffect(() => {
-    if (store.initial.kind === "error") return;
+    if (store.initial.kind !== "ok") return;
     if (route.kind === "song") {
       if (store.draft?.id === route.id) return;
-      const song = store.library.songs.find((item) => item.id === route.id);
-      if (song) store.openSong(song);
-      else store.closeDraft();
+      if (routeSong) store.openSong(routeSong);
+      else if (store.draft) store.closeDraft();
     } else if (store.draft) store.closeDraft();
-  }, [route, store]);
+  }, [route, routeSong, store]);
   const change = (song: Song) => {
     audio.stop();
     store.updateDraft(song);
@@ -145,14 +151,16 @@ export default function App() {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  const blocked = store.initial.kind === "error";
+  const loading = store.initial.kind === "loading" ||
+    (routeSong !== undefined && routeSong.id !== store.draft?.id);
+  const blocked = store.initial.kind !== "ok";
   const chordSection = store.draft?.id === removeChordTarget?.songId
     ? store.draft?.sections.find((section) => section.id === removeChordTarget?.sectionId)
     : undefined;
   const chordIndex = chordSection?.chords.findIndex((entry) => entry.id === removeChordTarget?.entryId) ?? -1;
   const chordToRemove = chordSection?.chords[chordIndex];
   const sectionToRemove = store.draft?.sections.find((section) => section.id === removeId);
-  const screen = blocked ? "recovery" : store.sharedLink ? "share-handoff" : route.kind === "song" ? route.id : route.kind === "songs" ? `songs-${route.page}` : route.kind;
+  const screen = loading ? "loading" : blocked ? "recovery" : store.sharedLink ? "share-handoff" : route.kind === "song" ? route.id : route.kind === "songs" ? `songs-${route.page}` : route.kind;
   const previousScreen = useRef(screen);
   useEffect(() => {
     if (previousScreen.current !== screen) {
@@ -171,6 +179,7 @@ export default function App() {
           <button
             className="brand"
             aria-label="MyChords home"
+            disabled={loading}
             onClick={goHome}
           >
             <span className="brand-icon">
@@ -185,6 +194,7 @@ export default function App() {
         <nav aria-label="Main navigation">
           <button
             className={route.kind === "songs" ? "nav-link active" : "nav-link"}
+            disabled={loading}
             onClick={goSongs}
           >
             <BookOpen size={16} />
@@ -211,7 +221,11 @@ export default function App() {
           <Plus size={21} />
         </button>
       </header>
-      {blocked ? (
+      {loading ? (
+        <main className="recovery" id="main-content" tabIndex={-1}>
+          <p role="status">Opening your song library…</p>
+        </main>
+      ) : blocked ? (
         <main className="recovery" id="main-content" tabIndex={-1}>
           <p className="eyebrow">SAVED DATA NEEDS ATTENTION</p>
           <h1>Let’s keep your ideas safe.</h1>
@@ -243,7 +257,7 @@ export default function App() {
           </div>
         </main>
       ) : store.sharedLink ? (
-        <ShareHandoff link={store.sharedLink.url} name={store.sharedLink.name} onContinue={() => store.importSharedLink(store.sharedLink!.url)} />
+        <ShareHandoff link={store.sharedLink.url} name={store.sharedLink.name} onContinue={() => void store.importSharedLink(store.sharedLink!.url)} />
       ) : route.kind === "song" && store.draft?.id === route.id ? (
         <SongEditor
           key={store.draft.id}
@@ -257,6 +271,7 @@ export default function App() {
             audio.stop();
             setPickerFor({ kind: "replace", songId: store.draft.id, sectionId, entryId, root });
           }}
+          saving={store.saving}
           onHear={hear}
           onPlay={audio.play}
           onStop={audio.stop}
@@ -306,10 +321,10 @@ export default function App() {
       {store.storageError && (
         <div className="storage-error" role="alert">
           {store.storageError}
-          <button className="button secondary" onClick={() => store.saveDraft()}>Retry saving</button>
+          <button className="button secondary" onClick={() => void store.saveDraft()}>Retry saving</button>
         </div>
       )}
-      <PwaControls dirty={store.dirty} />
+      <PwaControls dirty={store.dirty || dialogBusy} />
       <footer className="app-footer">
         <span>
           <LockKeyhole size={13} />
@@ -341,9 +356,11 @@ export default function App() {
         />
       )}
       {openLink && (
-        <ConfirmDialog title="Open shared link" onCancel={() => { setOpenLink(false); setPasteError(null); }} actions={
-          <button className="button primary" onClick={() => {
-            const error = store.importSharedLink(pastedLink);
+        <ConfirmDialog title="Open shared link" onCancel={() => { setOpenLink(false); setPasteError(null); }} busy={dialogBusy} actions={
+          <button className="button primary" disabled={dialogBusy} onClick={async () => {
+            setDialogBusy(true);
+            const error = await store.importSharedLink(pastedLink);
+            setDialogBusy(false);
             if (error) setPasteError(error);
             else { setOpenLink(false); setPastedLink(""); setPasteError(null); }
           }}>Open song</button>
@@ -356,13 +373,18 @@ export default function App() {
       {pending && (
         <ConfirmDialog
           title="Keep your changes?"
+          busy={dialogBusy}
           onCancel={() => { pending.cancel?.(); setPending(null); }}
           actions={
             <>
               <button
                 className="button primary"
-                onClick={() => {
-                  if (store.saveDraft()) {
+                disabled={dialogBusy}
+                onClick={async () => {
+                  setDialogBusy(true);
+                  const saved = await store.saveDraft();
+                  setDialogBusy(false);
+                  if (saved) {
                     pending.action();
                     setPending(null);
                   }
@@ -372,6 +394,7 @@ export default function App() {
               </button>
               <button
                 className="button secondary"
+                disabled={dialogBusy}
                 onClick={() => {
                   pending.action();
                   setPending(null);
@@ -383,6 +406,7 @@ export default function App() {
           }
         >
           <p>This song has changes that haven’t been saved.</p>
+          {store.storageError && <p role="alert">{store.storageError}</p>}
         </ConfirmDialog>
       )}
       {removeChordTarget && chordSection && chordToRemove && (
@@ -431,16 +455,23 @@ export default function App() {
       {deleteTarget && (
         <ConfirmDialog
           title="Delete this song?"
-          onCancel={() => setDeleteTarget(null)}
+          busy={dialogBusy}
+          onCancel={() => { setDeleteTarget(null); setDialogError(null); }}
           actions={
             <button
               className="button danger"
-              onClick={() => {
+              disabled={dialogBusy}
+              onClick={async () => {
                 audio.stop();
-                if (store.deleteSong(deleteTarget.id)) {
+                setDialogBusy(true);
+                setDialogError(null);
+                const error = await store.deleteSong(deleteTarget.id);
+                setDialogBusy(false);
+                if (error) setDialogError(error);
+                else {
                   navigate({ kind: "songs", page: route.kind === "songs" ? route.page : 1 });
+                  setDeleteTarget(null);
                 }
-                setDeleteTarget(null);
               }}
             >
               Delete song
@@ -448,18 +479,25 @@ export default function App() {
           }
         >
           <p>“{deleteTarget.name || "Untitled song"}” will be permanently removed from this browser.</p>
+          {dialogError && <p role="alert">{dialogError}</p>}
         </ConfirmDialog>
       )}
       {resetConfirm && (
         <ConfirmDialog
           title="Replace the stored library?"
-          onCancel={() => setResetConfirm(false)}
+          busy={dialogBusy}
+          onCancel={() => { setResetConfirm(false); setDialogError(null); }}
           actions={
             <button
               className="button danger"
-              onClick={() => {
-                store.reset();
-                setResetConfirm(false);
+              disabled={dialogBusy}
+              onClick={async () => {
+                setDialogBusy(true);
+                setDialogError(null);
+                const error = await store.reset();
+                setDialogBusy(false);
+                if (error) setDialogError(error);
+                else setResetConfirm(false);
               }}
             >
               Replace with empty library
@@ -470,6 +508,7 @@ export default function App() {
             Download your raw data first if you want to keep a copy. This
             replaces the saved library in this browser.
           </p>
+          {dialogError && <p role="alert">{dialogError}</p>}
         </ConfirmDialog>
       )}
     </div>

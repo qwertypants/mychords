@@ -1,4 +1,5 @@
 import { activate, expandFilters } from "./activate";
+import { waitForAutosave, failSongWrites, addOpenC } from "./song-storage";
 import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 const OPEN_C = "C:major:-1,3,2,0,1,0",
@@ -56,6 +57,7 @@ test("song-card arrows select exact shapes without changing duplicate chords", a
   await activate(page.getByRole("button", { name: "Add section", exact: true }));
   await page.getByLabel("Section name").last().fill("Chorus");
   await expect(page.locator(".song-toolbar")).toHaveCount(0);
+  await waitForAutosave(page);
   await page.reload();
   await expect(page.getByLabel("Song name", { exact: true })).toHaveValue("Sunday idea");
   await expect(page.getByLabel("Section name").nth(0)).toHaveValue("Verse");
@@ -95,11 +97,8 @@ test("unsaved navigation and failed saves preserve the draft", async ({
   page,
 }) => {
   await newSong(page);
-  await page.evaluate(() => {
-    Storage.prototype.setItem = () => {
-      throw new DOMException("Full", "QuotaExceededError");
-    };
-  });
+  await addOpenC(page);
+  await page.evaluate(failSongWrites, "always");
   await page.getByLabel("Song name", { exact: true }).fill("Sunday idea unsaved");
   await expect(page.getByRole("alert")).toContainText("Could not save");
 
@@ -114,11 +113,8 @@ test("unsaved navigation and failed saves preserve the draft", async ({
 test("corrupt stored data is preserved until explicit reset", async ({
   page,
 }) => {
+  await page.addInitScript(() => localStorage.setItem("mychords.library.v1", "{broken"));
   await page.goto("/");
-  await page.evaluate(() =>
-    localStorage.setItem("mychords.library.v1", "{broken"),
-  );
-  await page.reload();
   await expect(
     page.getByRole("heading", { name: "Let’s keep your ideas safe." }),
   ).toBeVisible();

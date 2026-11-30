@@ -19,7 +19,7 @@ Open the Local URL printed by Vite. For a phone on the same Wi-Fi, open its Netw
 2. Choose a root, chord type and neck region. **Hear** previews the exact shape; **Add** inserts it into the active section. Close the library to see your song.
 3. Drag a chord's handle to reorder it, or use its earlier/later arrows. The same voicing can appear several times.
 4. Add and name sections such as Verse and Chorus. Use the play button beside a section or **Play song** to hear a simple sequence. **Stop** cancels playback, including a pending sample load.
-5. Choose **Save**. The “Saved on this browser” message appears only after a successful write. Reopen songs from **My songs**.
+5. Add the first chord to save the song. MyChords autosaves later edits in IndexedDB. Reopen songs from **My songs**. Existing libraries migrate automatically on first launch after the update.
 
 Playback is a reference preview: one acoustic strum per chord at fixed spacing. There are no tempo, beat-count or strumming-pattern controls.
 
