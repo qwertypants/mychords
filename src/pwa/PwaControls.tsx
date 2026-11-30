@@ -30,7 +30,7 @@ export function PwaControls({ dirty = false }: { dirty?: boolean }) {
   const [later, setLater] = useState(false);
   const [updateMessage, setUpdateMessage] = useState("");
   const [activating, setActivating] = useState(false);
-  const launch = useRef(true);
+  const launch = useRef(!new URLSearchParams(window.location.search).has("song"));
   const { offlineReady: [offlineReady], needRefresh: [needRefresh] } = useRegisterSW({
     onRegisteredSW(_url, workerRegistration) { setRegistration(workerRegistration); },
   });

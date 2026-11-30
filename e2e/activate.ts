@@ -9,5 +9,5 @@ export async function expandFilters(page: Page) {
   const search = page.getByRole("combobox", { name: "Search chords" });
   if (await search.getAttribute("aria-expanded") === "true") await search.press("Escape");
   const toggle = page.getByRole("dialog").getByRole("button", { name: "Filters", exact: true });
-  if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+  if (await toggle.getAttribute("aria-expanded") === "false") await activate(toggle);
 }

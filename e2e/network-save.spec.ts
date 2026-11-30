@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { waitForAutosave } from "./song-storage";
 import { activate } from "./activate";
 
 test("add, change shape, and save a song when randomUUID is unavailable", async ({ page }) => {
@@ -24,6 +25,7 @@ test("add, change shape, and save a song when randomUUID is unavailable", async 
   await activate(page.locator(".add-voicing").first());
   await activate(page.getByRole("button", { name: "Close chord library" }));
   await expect(page.locator("[data-entry-id]")).toHaveCount(2);
+  await waitForAutosave(page);
   await page.reload();
   await expect(page.getByLabel("Song name", { exact: true })).toHaveValue("Network idea");
   await expect(page.locator("[data-entry-id]")).toHaveCount(2);

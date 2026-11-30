@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { waitForAutosave } from "./song-storage";
 import { activate, expandFilters } from "./activate";
 
 declare global {
@@ -68,6 +69,7 @@ test("one strum speed applies to previews and sections and survives reload", asy
   await clearStarts();
   await activate(page.getByRole("button", { name: "Play section Verse", exact: true }));
   await expect.poll(offsets).toEqual([0, 0, 0, 0, 0, 1800, 1800, 1800, 1800, 1800]);
+  await waitForAutosave(page);
   await page.reload();
   await expect(speed.getByRole("radio", { name: "Together" })).toBeChecked();
 });
@@ -111,6 +113,7 @@ test("invalid or unavailable storage leaves the speed control usable", async ({ 
   await page.goto("/");
   const speed = page.getByRole("group", { name: "Strum speed" });
   await page.evaluate(() => localStorage.setItem("mychords.strumSpeed", "constructor"));
+  await waitForAutosave(page);
   await page.reload();
   await expect(speed.getByRole("radio", { name: "Normal" })).toBeChecked();
 
@@ -126,6 +129,7 @@ test("invalid or unavailable storage leaves the speed control usable", async ({ 
       setItem.call(this, key, value);
     };
   });
+  await waitForAutosave(page);
   await page.reload();
   await expect(speed.getByRole("radio", { name: "Normal" })).toBeChecked();
   await speed.getByRole("radio", { name: "Slow" }).check();

@@ -225,3 +225,7 @@ export function removeSection(song: Song, sectionId: string): Song {
     song.sections.filter((s) => s.id !== sectionId),
   );
 }
+
+export function hasChords(song: Song): boolean {
+  return song.sections.some((section) => section.chords.length > 0);
+}

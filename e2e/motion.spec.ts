@@ -1,4 +1,5 @@
 import { activate, expandFilters } from "./activate";
+import { waitForAutosave, failSongWrites } from "./song-storage";
 import { test, expect } from "@playwright/test";
 
 test("playing and replaying voicings highlights only the triggering card", async ({ page }) => {
@@ -106,11 +107,8 @@ test("the picker stays interactive during motion and confirms each successful ed
   await page.keyboard.press("Escape");
   await expect(page.locator("[data-entry-id]")).toHaveCount(3);
 
-  await page.evaluate(() => {
-    Storage.prototype.setItem = () => {
-      throw new DOMException("Full", "QuotaExceededError");
-    };
-  });
+  await waitForAutosave(page);
+  await page.evaluate(failSongWrites, "always");
   await page.getByLabel("Song name", { exact: true }).fill("Keep this draft");
   await expect(page.getByRole("alert")).toContainText("Could not save");
   await expect(page.getByLabel("Song name", { exact: true })).toHaveValue("Keep this draft");
