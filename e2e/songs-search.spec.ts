@@ -39,6 +39,8 @@ test("search stays within a playlist and its row actions remain available", asyn
     }));
   }, songs);
   await page.goto("/songs");
+  const collection = page.getByRole("button", { name: /^Choose collection:/ });
+  if (test.info().project.name !== "desktop") await activate(collection);
   await activate(page.getByRole("button", { name: "Practice 2" }));
 
   const search = page.getByRole("searchbox", { name: "Search songs" });
@@ -51,6 +53,7 @@ test("search stays within a playlist and its row actions remain available", asyn
   await expect(page.getByRole("heading", { name: "No songs found." })).toBeVisible();
   await search.fill("sunday");
   await expect(page.getByRole("heading", { name: "No songs found." })).toBeVisible();
+  if (test.info().project.name !== "desktop") await activate(collection);
   await activate(page.getByRole("button", { name: "All songs 25" }));
   await expect(search).toHaveValue("sunday");
   await expect(page.locator(".song-list-name")).toHaveText(["Sunday Rain"]);

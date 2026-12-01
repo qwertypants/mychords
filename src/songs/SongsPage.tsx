@@ -1,7 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
 import type { KeyboardCoordinateGetter } from "@dnd-kit/core";
-import { ArrowUpRight, GripVertical, ListPlus, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { ArrowUpRight, ChevronDown, GripVertical, ListPlus, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { SongPlaylistDialog } from "./SongPlaylistDialog";
 import { ShareButton } from "./ShareButton";
@@ -82,8 +82,26 @@ export function SongsPage({ songs, playlists, selectedId, page, onPage, onSelect
   const [activeId, setActiveId] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  const [navOpen, setNavOpen] = useState(false);
   const keyboardTarget = useRef<string | null>(null);
   const main = useRef<HTMLElement>(null);
+  const playlistLibrary = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!navOpen || activeId) return;
+    const closeOnOutside = (event: PointerEvent) => {
+      if (!playlistLibrary.current?.contains(event.target as Node)) setNavOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setNavOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [navOpen, activeId]);
 
   const keyboardCoordinates: KeyboardCoordinateGetter = (event, { active, currentCoordinates, context }) => {
     if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)) return;
@@ -94,12 +112,15 @@ export function SongsPage({ songs, playlists, selectedId, page, onPage, onSelect
     if (!choices.length || !context.collisionRect) return;
     const current = keyboardTarget.current ?? "song:" + String(active).slice(5);
     let index = choices.indexOf(current);
-    if (event.code === "ArrowLeft" || event.code === "ArrowRight") {
-      index = Math.max(0, Math.min(chips.length - 1, index + (event.code === "ArrowRight" ? 1 : -1)));
-    } else if (current.startsWith("playlist:")) {
-      index = event.code === "ArrowDown" && rows.length ? chips.length : Math.max(0, index - 1);
+    if (current.startsWith("playlist:") || index < 0) {
+      if (event.code === "ArrowRight" && rows.length) index = chips.length;
+      else if (event.code === "ArrowUp" || event.code === "ArrowDown")
+        index = Math.max(0, Math.min(chips.length - 1, index + (event.code === "ArrowDown" ? 1 : -1)));
+      else index = Math.max(0, index);
     } else {
-      index = Math.max(chips.length, Math.min(choices.length - 1, index + (event.code === "ArrowDown" ? 1 : -1)));
+      if (event.code === "ArrowLeft") index = Math.max(0, chips.indexOf("playlist:" + selected?.id));
+      else if (event.code === "ArrowUp" || event.code === "ArrowDown")
+        index = Math.max(chips.length, Math.min(choices.length - 1, index + (event.code === "ArrowDown" ? 1 : -1)));
     }
     const id = choices[index];
     const rect = context.droppableRects.get(id);
@@ -116,7 +137,7 @@ export function SongsPage({ songs, playlists, selectedId, page, onPage, onSelect
     useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 7 } }),
     useSensor(KeyboardSensor, { coordinateGetter: keyboardCoordinates, scrollBehavior: "auto" }),
   );
-  function clearDrag() { setActiveId(null); setHovered(null); keyboardTarget.current = null; }
+  function clearDrag() { setActiveId(null); setHovered(null); setNavOpen(false); keyboardTarget.current = null; }
   function focusHandle(id: string) {
     requestAnimationFrame(() => main.current?.querySelector<HTMLElement>('[data-drag-handle="' + CSS.escape(id) + '"]')?.focus({ preventScroll: true }));
   }
@@ -125,6 +146,7 @@ export function SongsPage({ songs, playlists, selectedId, page, onPage, onSelect
   }
   function selectPlaylist(id: string | null) {
     setSearchPage(1);
+    setNavOpen(false);
     onSelect(id);
   }
   async function saveEdit() {
@@ -146,7 +168,7 @@ export function SongsPage({ songs, playlists, selectedId, page, onPage, onSelect
   }
   return <DndContext sensors={sensors} collisionDetection={pointerWithin}
     accessibility={{ screenReaderInstructions: { draggable: "Press Space to pick up a song. Use arrow keys to choose a playlist or position. Press Space to drop, or Escape to cancel." } }}
-    onDragStart={({ active }) => { setActiveId(String(active.id).slice(5)); setAnnouncement(""); }}
+    onDragStart={({ active }) => { setActiveId(String(active.id).slice(5)); setNavOpen(true); setAnnouncement(""); }}
     onDragOver={({ over }) => setHovered(keyboardTarget.current ?? (over ? String(over.id) : null))}
     onDragCancel={() => { if (activeId) focusHandle(activeId); setAnnouncement("Move cancelled."); clearDrag(); }}
     onDragEnd={({ active, over }) => {
@@ -176,16 +198,33 @@ export function SongsPage({ songs, playlists, selectedId, page, onPage, onSelect
           <h1>Your songs <span>{songs.length.toString().padStart(2, "0")}</span></h1>
           <button className="button secondary" onClick={onNew}><Plus size={16} /> New song</button>
         </header>
-        <div className="playlist-bar" aria-label="Playlists">
-          <div className="playlist-tabs">
-            <button className={"playlist-tab" + (!selected ? " selected" : "")} aria-pressed={!selected} onClick={() => selectPlaylist(null)}>All songs <span>{songs.length}</span></button>
-            {playlists.map(playlist => <PlaylistTab key={playlist.id} playlist={playlist} selected={selected?.id === playlist.id}
-              target={hovered === "playlist:" + playlist.id} onSelect={() => selectPlaylist(playlist.id)} />)}
-          </div>
-          <button className="button secondary playlist-create" onClick={() => { setName(""); setEdit({ kind: "create" }); }}>
-            <Plus size={16} aria-hidden="true" /> New playlist
-          </button>
-        </div>
+        <div className="songs-workspace">
+          <aside ref={playlistLibrary} className="playlist-library">
+            <div className="playlist-mobile-header">
+              <button type="button" className="playlist-mobile-toggle" aria-label={"Choose collection: " + (selected?.name ?? "All songs")}
+                aria-expanded={navOpen}
+                aria-controls="playlist-navigation" onClick={() => setNavOpen(open => !open)}>
+                <span className="playlist-mobile-caption">Collection</span>
+                <span className="playlist-mobile-current"><span className="playlist-mobile-name">{selected?.name ?? "All songs"}</span><span className="playlist-mobile-count">{selected?.songIds.length ?? songs.length}</span></span>
+                <ChevronDown size={18} aria-hidden="true" />
+              </button>
+              <button type="button" className="icon-button playlist-mobile-create" aria-label="New playlist"
+                onClick={() => { setNavOpen(false); setName(""); setEdit({ kind: "create" }); }}><Plus size={20} aria-hidden="true" /></button>
+            </div>
+            <nav id="playlist-navigation" className={"playlist-navigation" + (navOpen ? " open" : "")} aria-label="Playlists">
+              <div className="playlist-navigation-heading">
+                <h2>Playlists</h2>
+                <button type="button" className="icon-button playlist-create" aria-label="New playlist"
+                  onClick={() => { setName(""); setEdit({ kind: "create" }); }}><Plus size={19} aria-hidden="true" /></button>
+              </div>
+              <div className="playlist-tabs">
+                <button className={"playlist-tab" + (!selected ? " selected" : "")} aria-pressed={!selected} onClick={() => selectPlaylist(null)}>All songs <span>{songs.length}</span></button>
+                {playlists.map(playlist => <PlaylistTab key={playlist.id} playlist={playlist} selected={selected?.id === playlist.id}
+                  target={hovered === "playlist:" + playlist.id} onSelect={() => selectPlaylist(playlist.id)} />)}
+              </div>
+            </nav>
+          </aside>
+          <div className="songs-content">
         {selected && <div className="playlist-heading">
           <h2>{selected.name} <span>{selected.songIds.length}</span></h2>
           <div>
@@ -218,6 +257,8 @@ export function SongsPage({ songs, playlists, selectedId, page, onPage, onSelect
           <span aria-live="polite">Page {currentPage} of {totalPages}</span>
           <button className="button secondary" disabled={currentPage === totalPages} onClick={() => searchQuery ? setSearchPage(currentPage + 1) : onPage(currentPage + 1)}>Next</button>
         </nav>}
+          </div>
+        </div>
       </section>
       <DragOverlay dropAnimation={null}>{activeId && <div className="song-drag-overlay" aria-hidden="true">{songs.find(song => song.id === activeId)?.name}</div>}</DragOverlay>
       <span className="sr-only" role="status">{announcement}</span>
