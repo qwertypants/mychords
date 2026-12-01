@@ -76,7 +76,7 @@
   .song-list-item { grid-template-columns: 36px minmax(0, 1fr) 40px 40px; }
   .playlist-mobile-caption { display: none; }
   .songs-search { flex-wrap: wrap; gap: 6px; }
-  .songs-search .search-field { flex-basis: 100%; max-width: none; }
+  .songs-search .search-field { max-width: none; }
   .song-list-row {
     grid-template-columns: 24px minmax(0, 1fr) 18px;
     gap: 8px;

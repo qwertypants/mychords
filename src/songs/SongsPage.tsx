@@ -201,7 +201,6 @@ export function SongsPage({ songs, playlists, selectedId, page, onPage, onSelect
       <section className="saved-songs">
         <header className="library-section-header">
           <h1>Your songs <span>{songs.length.toString().padStart(2, "0")}</span></h1>
-          <button className="button secondary" onClick={onNew}><Plus size={16} /> New song</button>
         </header>
         <div className="songs-workspace">
           <aside ref={playlistLibrary} className="playlist-library">
@@ -246,6 +245,7 @@ export function SongsPage({ songs, playlists, selectedId, page, onPage, onSelect
             {query && <button className="search-clear" type="button" aria-label="Clear song search"
               onClick={() => { setQuery(""); setSearchPage(1); }}><X size={17} aria-hidden="true" /></button>}
           </div>
+          <button type="button" className="icon-button" aria-label="New song" onClick={onNew}><Plus size={20} aria-hidden="true" /></button>
           {searchQuery && <span role="status">{matchingSongs.length} {matchingSongs.length === 1 ? "song" : "songs"} found</span>}
         </div>
         {shown.length ? <ul className="song-list">
