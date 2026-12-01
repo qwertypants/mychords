@@ -141,7 +141,7 @@ export function ChordPicker({
       el?.close();
       queueMicrotask(() => {
         if (el?.isConnected && el.open) return;
-        if (returnTo?.isConnected) returnTo.focus();
+        if (returnTo?.isConnected) returnTo.focus({ preventScroll: true });
         else
           document
             .getElementById("main-content")

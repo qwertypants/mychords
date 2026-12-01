@@ -27,7 +27,7 @@ export function ConfirmDialog({
     return () => {
       el?.close();
       queueMicrotask(() => {
-        if (returnTo?.isConnected) returnTo.focus();
+        if (returnTo?.isConnected) returnTo.focus({ preventScroll: true });
         else
           document
             .getElementById("main-content")
