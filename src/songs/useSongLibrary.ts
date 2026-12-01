@@ -9,6 +9,8 @@ import { importSharedContent } from "./sharedImport";
 import type { ImportResult, SongDestination } from "./sharedImport";
 import { createId } from "./createId";
 import { addToPlaylist, createPlaylist, deletePlaylist, moveInPlaylist, removeFromPlaylist, renamePlaylist } from "./playlists";
+import { createBackup, mergeLibrary } from "./backup";
+import type { BackupImportResult } from "./backup";
 
 type LoadState = { kind: "loading" } | ReadResult;
 type DraftSave =
@@ -154,6 +156,34 @@ export function useSongLibrary() {
     }
   }
 
+  async function exportBackup(): Promise<{ ok: true; data: string } | { ok: false; message: string }> {
+    if (!(await waitForSave())) return { ok: false, message: "Save your current changes before exporting." };
+    const result = await readLibrary();
+    if (result.kind === "error") return { ok: false, message: result.message };
+    return { ok: true, data: createBackup(result.library) };
+  }
+
+  async function importBackup(library: Library, mode: "merge" | "replace"): Promise<BackupImportResult> {
+    if (importing.current) return { ok: false, message: "An import is already in progress." };
+    importing.current = true;
+    try {
+      if (!(await waitForSave())) return { ok: false, message: "Save your current changes before importing." };
+      let addedSongs = 0;
+      let addedPlaylists = 0;
+      const result = await updateLibrary(stored => {
+        const next = mode === "merge" ? mergeLibrary(stored, library) : library;
+        addedSongs = mode === "merge" ? next.songs.length - stored.songs.length : next.songs.length;
+        addedPlaylists = mode === "merge" ? (next.playlists?.length ?? 0) - (stored.playlists?.length ?? 0) : next.playlists?.length ?? 0;
+        return next;
+      });
+      if (!result.ok) return result;
+      setLibrary(result.library);
+      return { ...result, addedSongs, addedPlaylists };
+    } finally {
+      importing.current = false;
+    }
+  }
+
   function dismissShared() {
     setSharedPreview(null);
     setShareError(null);
@@ -245,6 +275,8 @@ export function useSongLibrary() {
     dismissShared,
     syncSharedLocation,
     importSharedLink,
+    exportBackup,
+    importBackup,
     draft,
     dirty: draftSave.kind !== "idle" || savingShared,
     savingShared,

@@ -12,7 +12,7 @@ export type ReadResult =
   | { kind: "ok"; library: Library }
   | { kind: "error"; message: string; raw: string | null; legacyRaw: string | null };
 export type WriteResult = { ok: true; library: Library } | { ok: false; message: string };
-function parseLibrary(value: unknown): Library {
+export function parseLibrary(value: unknown): Library {
   const library = librarySchema.parse(value);
   const ids = new Set<string>();
   for (const song of library.songs) {

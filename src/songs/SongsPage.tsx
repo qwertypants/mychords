@@ -7,6 +7,9 @@ import { SongPlaylistDialog } from "./SongPlaylistDialog";
 import { ShareButton } from "./ShareButton";
 import { createPlaylistShareUrl } from "./share";
 import { appRoot } from "./routes";
+import { BackupControls } from "./BackupControls";
+import type { BackupImportResult } from "./backup";
+import type { Library } from "./types";
 import type { Playlist, Song } from "./types";
 
 const PAGE_SIZE = 12;
@@ -48,7 +51,7 @@ function SongRow({ song, index, inPlaylist, target, onOpen, onManage, onRemove, 
 }
 
 export function SongsPage({ songs, playlists, selectedId, page, onPage, onSelect, onNew, onOpen, onDelete,
-  onCreatePlaylist, onRenamePlaylist, onDeletePlaylist, onAdd, onRemove, onMove, playlistError }: {
+  onCreatePlaylist, onRenamePlaylist, onDeletePlaylist, onAdd, onRemove, onMove, playlistError, onExportBackup, onImportBackup }: {
   songs: Song[]; playlists: Playlist[]; selectedId: string | null; page: number;
   onPage: (page: number) => void; onSelect: (id: string | null) => void;
   onNew: () => void; onOpen: (song: Song) => void; onDelete: (song: Song) => void;
@@ -59,6 +62,8 @@ export function SongsPage({ songs, playlists, selectedId, page, onPage, onSelect
   onRemove: (playlistId: string, songId: string) => Promise<boolean>;
   onMove: (playlistId: string, songId: string, toIndex: number) => Promise<boolean>;
   playlistError: string | null;
+  onExportBackup: () => Promise<{ ok: true; data: string } | { ok: false; message: string }>;
+  onImportBackup: (library: Library, mode: "merge" | "replace") => Promise<BackupImportResult>;
 }) {
   const selected = playlists.find(playlist => playlist.id === selectedId) ?? null;
   const orderedSongs = selected ? selected.songIds.flatMap(id => {
@@ -257,6 +262,7 @@ export function SongsPage({ songs, playlists, selectedId, page, onPage, onSelect
           <span aria-live="polite">Page {currentPage} of {totalPages}</span>
           <button className="button secondary" disabled={currentPage === totalPages} onClick={() => searchQuery ? setSearchPage(currentPage + 1) : onPage(currentPage + 1)}>Next</button>
         </nav>}
+          <BackupControls onExport={onExportBackup} onImport={onImportBackup} />
           </div>
         </div>
       </section>

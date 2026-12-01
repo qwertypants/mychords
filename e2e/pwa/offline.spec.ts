@@ -35,6 +35,29 @@ test.beforeEach(async ({ request }) => {
 });
 
 for (const path of ["/", "/mychords/"]) {
+  test(`${path} imports and exports a backup offline`, async ({ page, context }) => {
+    await ready(page, path);
+    await context.setOffline(true);
+    await activate(page.getByRole("button", { name: "My songs" }));
+    const library = { version: 1, songs: [{
+      id: "offline-backup", name: "Offline backup", updatedAt: "2026-12-01T12:00:00.000Z",
+      sections: [{ id: "offline-section", name: "Verse", chords: [{ id: "offline-chord", voicingId: "C:major:-1,3,2,0,1,0" }] }],
+    }], playlists: [{ id: "offline-list", name: "Practice", songIds: ["offline-backup"] }] };
+    await page.getByLabel("Choose MyChords backup file").setInputFiles({
+      name: "backup.json", mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify({ format: "mychords-backup", version: 1, exportedAt: "2026-12-01T12:00:00.000Z", library })),
+    });
+    await activate(page.getByRole("button", { name: "Replace my library" }));
+    await expect(page.getByRole("button", { name: "Open Offline backup" })).toBeVisible();
+    const downloadPromise = page.waitForEvent("download");
+    await activate(page.getByRole("button", { name: "Export backup" }));
+    const download = await downloadPromise;
+    const stream = await download.createReadStream();
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+    expect(JSON.parse(Buffer.concat(chunks).toString()).library).toEqual(library);
+  });
+
   test(`${path} migrates an existing library and saves edits on a fresh offline launch`, async ({ page, context }) => {
     await ready(page, path);
     await expect(page.getByRole("button", { name: "Explore chords", exact: true })).toBeEnabled();

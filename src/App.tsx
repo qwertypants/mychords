@@ -334,6 +334,8 @@ export default function App() {
           onRemove={store.removeFromPlaylist}
           onMove={store.moveInPlaylist}
           playlistError={store.playlistError}
+          onExportBackup={store.exportBackup}
+          onImportBackup={store.importBackup}
         />
       ) : (
         <main className="recovery" id="main-content" tabIndex={-1}>

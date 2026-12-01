@@ -62,4 +62,4 @@ createServer(async (req, res) => {
       res.writeHead(404, { 'Content-Type': 'text/html' }).end(await readFile(resolve(root, '404.html')));
     } else res.writeHead(404).end('Not found');
   }
-}).listen(4180, '127.0.0.1');
+}).listen(Number(process.env.PWA_TEST_PORT ?? 4180), '127.0.0.1');
