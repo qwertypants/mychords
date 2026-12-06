@@ -13,7 +13,7 @@ import { ChordGroups } from "./ChordGroups";
 import { pianoVoicings } from "./piano";
 import type { PlayableVoicing } from "./piano";
 import { useInstrument } from "./instrument";
-import { InstrumentSelect } from "./InstrumentSelect";
+import { InstrumentToggle } from "./InstrumentToggle";
 import { useMotion } from "../motion";
 import { readPickerPreferences, writePickerPreferences, type SelectedCategory } from "./pickerPreferences";
 
@@ -55,6 +55,7 @@ export function ChordPicker({
     setDialogElement(node);
   }, []);
   const search = useRef<HTMLInputElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
   const lastScrollTop = useRef(0);
   const scrollTravel = useRef(0);
   const opener = useRef(
@@ -148,7 +149,7 @@ export function ChordPicker({
       returnTo = opener.current;
     el?.showModal();
     if (initialRoot !== undefined || window.matchMedia("(pointer: coarse)").matches)
-      el?.querySelector<HTMLButtonElement>(".picker-header button")?.focus({ preventScroll: true });
+      closeButton.current?.focus({ preventScroll: true });
     else search.current?.focus({ preventScroll: true });
     return () => {
       el?.close();
@@ -270,12 +271,13 @@ export function ChordPicker({
             {selectedOptions.map(option => <span className="picker-selected-option" key={option.key}>{option.label}</span>)}
           </div>}
         </div>
-        <InstrumentSelect onChange={() => {
+        <InstrumentToggle onChange={() => {
           setExpanded(null);
           setAdded(null);
           setMenusHidden(false);
         }} />
         <button
+          ref={closeButton}
           className="icon-button"
           onClick={onClose}
           aria-label="Close chord library"
@@ -328,8 +330,10 @@ export function ChordPicker({
               if (e.key === "Tab") {
                 e.preventDefault();
                 setSuggestionsOpen(false);
-                const next = e.shiftKey ? ".picker-header button" : ".root-tabs button";
-                dialog.current?.querySelector<HTMLButtonElement>(next)?.focus();
+                const next = e.shiftKey
+                  ? closeButton.current
+                  : dialog.current?.querySelector<HTMLButtonElement>(".root-tabs button");
+                next?.focus();
                 return;
               }
               if (e.key === "Escape" && suggestionsOpen) {

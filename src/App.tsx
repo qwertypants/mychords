@@ -4,7 +4,7 @@ import {
   Piano,
   Plus,
   BookOpen,
-  ArrowUpRight,
+  LibraryBig,
   LockKeyhole,
 } from "lucide-react";
 import { useSongLibrary } from "./songs/useSongLibrary";
@@ -15,10 +15,10 @@ import { addChord, addSection, newSong, removeChord, removeSection, replaceChord
 import { getVoicing } from "./chords/catalog";
 import { ChordToneLegend } from "./chords/ChordToneLegend";
 import { ChordPicker } from "./chords/ChordPicker";
+import { InstrumentToggle } from "./chords/InstrumentToggle";
 import type { PlayableVoicing } from "./chords/piano";
 import { InstrumentContext, readInstrument, writeInstrument } from "./chords/instrument";
 import type { Instrument } from "./chords/instrument";
-import { InstrumentSelect } from "./chords/InstrumentSelect";
 import type { Song } from "./songs/types";
 import { usePlayback } from "./audio/usePlayback";
 import { previewEntryId } from "./audio/guitar";
@@ -202,15 +202,19 @@ export default function App() {
         </div>
         <nav aria-label="Main navigation">
           <button
-            className={route.kind === "songs" ? "nav-link active" : "nav-link"}
+            className="icon-button"
+            aria-label="My songs"
+            aria-current={route.kind === "songs" ? "page" : undefined}
+            title="My songs"
             disabled={loading || store.savingShared}
             onClick={goSongs}
           >
-            <BookOpen size={16} />
-            My songs
+            <BookOpen size={21} aria-hidden="true" />
           </button>
           <button
-            className="nav-link explore-nav"
+            className="icon-button explore-nav"
+            aria-label="Chord library"
+            title="Chord library"
             disabled={blocked || store.savingShared}
             onClick={(e) => {
               e.currentTarget.focus();
@@ -219,21 +223,19 @@ export default function App() {
               } else openPicker(store.draft?.sections[0]?.id ?? "new");
             }}
           >
-            Chord library
-            <ArrowUpRight size={14} />
+            <LibraryBig size={21} aria-hidden="true" />
           </button>
-        </nav>
-        <div className="header-actions">
-          <InstrumentSelect />
+          <InstrumentToggle />
           <button
             className="header-new icon-button"
             onClick={createSong}
             disabled={blocked || store.savingShared}
             aria-label="New song"
+            title="New song"
           >
-            <Plus size={21} />
+            <Plus size={21} aria-hidden="true" />
           </button>
-        </div>
+        </nav>
       </header>
       {loading ? (
         <main className="recovery" id="main-content" tabIndex={-1}>

@@ -40,7 +40,7 @@
   gap: 6px 12px;
   min-width: 0;
 }
-.picker-header-copy > .eyebrow { white-space: nowrap; }
+.picker-header > .instrument-toggle { margin-left: auto; }
 .picker-selected-options {
   display: flex;
   flex-wrap: wrap;
@@ -57,6 +57,7 @@
   font: 600 11px/1.3 var(--display);
   overflow-wrap: anywhere;
 }
+.picker-header > .instrument-toggle,
 .picker-header > .icon-button { flex-shrink: 0; }
 .picker-filters {
   padding: 20px 28px 16px;

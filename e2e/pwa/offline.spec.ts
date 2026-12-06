@@ -134,7 +134,7 @@ for (const path of ["/", "/mychords/"]) {
     expect(peak).toBeGreaterThan(0.001);
     expect(peak).toBeLessThan(1);
     await activate(installed.getByRole("button", { name: "Stop playback" }));
-    await installed.getByLabel("Instrument").selectOption("piano");
+    await activate(installed.getByRole("button", { name: "Piano", exact: true }));
     await installed.reload();
     await activate(installed.getByRole("button", { name: "Play E4", exact: true }).first());
     await expect(installed.getByText("Acoustic preview", { exact: true })).toBeVisible();
@@ -142,7 +142,7 @@ for (const path of ["/", "/mychords/"]) {
     expect(pianoPeak).toBeGreaterThan(0.001);
     expect(pianoPeak).toBeLessThan(1);
     await activate(installed.getByRole("button", { name: "Stop playback" }));
-    await installed.getByLabel("Instrument").selectOption("guitar");
+    await activate(installed.getByRole("button", { name: "Guitar", exact: true }));
     await activate(installed.getByRole("button", { name: "New song", exact: true }).filter({ visible: true }).first());
     await installed.getByLabel("Song name", { exact: true }).fill("Offline song");
     await activate(installed.getByRole("button", { name: "Add chord", exact: true }).first());

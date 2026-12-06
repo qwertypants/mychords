@@ -108,7 +108,7 @@
   .app-header {
     height: 72px;
     margin: 0 6%;
-    gap: 15px;
+    gap: 4px;
   }
   .brand-heading { --brand-indent: 39px; }
   .brand {
@@ -123,19 +123,13 @@
     width: 18px;
   }
   .app-header nav {
-    gap: 12px;
+    gap: 4px;
   }
-  .nav-link {
-    font-size: 13px;
-    gap: 5px;
-  }
-  .explore-nav {
+  .app-header .explore-nav {
     display: none;
   }
-  .header-new {
-    display: inline-flex !important;
-    min-width: 35px;
-    margin-left: -5px;
+  .app-header .header-new {
+    display: inline-flex;
   }
   .library-main,
   .editor-main {
@@ -408,7 +402,18 @@
     font-size: 42px;
   }
 }
+@media (max-width: 400px) {
+  .app-header .brand-heading { --brand-indent: 0; }
+  .app-header .brand-icon { display: none; }
+}
+
 @media (max-width: 360px) {
+  .picker-header {
+    gap: 6px;
+  }
+  .picker-header .eyebrow {
+    letter-spacing: 1px;
+  }
   .welcome h1 {
     font-size: 54px;
   }
@@ -451,11 +456,12 @@
   .song-meta span {
     margin: 0 3px;
   }
-  .app-header nav {
-    gap: 6px;
+  .app-header {
+    margin-inline: 3%;
+    gap: 2px;
   }
-  .nav-link {
-    font-size: 13px;
+  .app-header nav {
+    gap: 2px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

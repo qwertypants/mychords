@@ -1,19 +1,3 @@
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.instrument-select { display: inline-flex; }
-.instrument-select select {
-  min-height: 44px;
-  padding: 0 6px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--paper);
-  color: var(--ink);
-  font: 600 14px var(--display);
-}
-.picker-header > .instrument-select { margin-left: auto; }
 .piano-diagram {
   display: grid;
   min-width: 0;
@@ -80,23 +64,5 @@
 [data-instrument="piano"] .hero-footnote:empty { display: none; }
 
 @media (max-width: 600px) {
-  .app-header { gap: 8px; }
-  .header-actions { gap: 7px; }
   .piano-notes { font-size: 10px; }
-}
-
-@media (max-width: 380px) {
-  .app-header {
-    height: auto;
-    display: grid;
-    grid-template-areas: "brand actions" "nav nav";
-    grid-template-columns: max-content minmax(0, 1fr);
-    gap: 0 8px;
-    padding-top: 8px;
-  }
-  .app-header .brand-heading { grid-area: brand; }
-  .app-header .header-actions { grid-area: actions; justify-self: end; }
-  .app-header .chord-tone-key { gap: 5px; }
-  .app-header nav { grid-area: nav; margin-left: 0; }
-  .app-header .nav-link { padding-block: 4px; }
 }

@@ -139,26 +139,8 @@ button {
 .app-header nav {
   display: flex;
   align-items: center;
-  gap: 25px;
-  margin-left: auto;
-}
-.nav-link {
-  display: flex;
-  align-items: center;
   gap: 8px;
-  padding: 12px 0;
-  font-size: 13px;
-  color: var(--muted);
-  min-height: 44px;
-}
-.nav-link.active {
-  color: var(--ink);
-}
-.nav-link:hover {
-  color: var(--accent);
-}
-.header-new {
-  display: none !important;
+  margin-left: auto;
 }
 .icon-button {
   display: inline-flex;
@@ -171,6 +153,22 @@ button {
 }
 .icon-button:hover:not(:disabled) {
   background: var(--hover);
+}
+.app-header [aria-current="page"],
+.instrument-toggle [aria-pressed="true"] {
+  background: var(--accent-light);
+  color: var(--accent);
+}
+.instrument-toggle {
+  display: inline-flex;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.instrument-toggle .icon-button:focus-visible {
+  z-index: 1;
+}
+.app-header .header-new {
+  display: none;
 }
 .button {
   display: inline-flex;
