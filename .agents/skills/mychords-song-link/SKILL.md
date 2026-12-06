@@ -1,6 +1,6 @@
 ---
 name: mychords-song-link
-description: Create MyChords preview links from named songs or write original guitar chord progressions from a mood, genre, or scene. Use when someone asks to open a song or a new progression in MyChords.
+description: Create local MyChords share links for named songs or original guitar progressions based on a mood, genre, or scene. Use when someone asks to open a song or a new progression in MyChords.
 ---
 
 # MyChords song links
@@ -29,6 +29,8 @@ node .agents/skills/mychords-song-link/scripts/create-link.mjs <<'JSON'
 JSON
 ```
 
-The helper prints the preview URL after checking it with the app's decoder. Use `--base-url http://localhost:5173/` to target a local server. If the arrangement exceeds the app's link limit, ask which portion to share before shortening a requested chart.
+The helper uses the same encoder and app-root route as MyChords' Share button and checks the result with the app's decoder. It prefers a responding MyChords dev or preview server on the local Vite ports (5173–5182 or 4173–4182). For a MyChords server on another port or under a subpath, pass `--base-url` with its URL. The helper checks that the candidate serves MyChords before using it. If none of the checked servers is available, it uses the public MyChords GitHub Pages site.
 
-When a browser is available, open the link in a fresh browser context and check the preview title, sections, and chord order against the arrangement. If you can only check the decoder, describe the verification accordingly. Present a clickable **Open in MyChords** link. The user can save a copy from the preview.
+If the arrangement exceeds the app's link limit, ask which portion to share before shortening a requested chart.
+
+When a browser is available, open the link in a fresh browser context and check the preview title, sections, and chord order against the arrangement. If you can only check the decoder, describe the verification accordingly. Present a clickable **Open in MyChords** link. If it points to localhost, identify it as a local link that works on the machine running the server. The user can save a copy from the preview.
