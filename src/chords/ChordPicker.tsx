@@ -1,4 +1,4 @@
-import { useRef, useState, useMemo, useEffect, useLayoutEffect, useCallback } from "react";
+import { useRef, useState, useMemo, useEffect, useLayoutEffect, useCallback, type UIEvent } from "react";
 import gsap from "gsap";
 import { X, Search, SlidersHorizontal, ChevronDown } from "lucide-react";
 import {
@@ -15,6 +15,10 @@ import { useMotion } from "../motion";
 import { readPickerPreferences, writePickerPreferences, type SelectedCategory } from "./pickerPreferences";
 
 type ChordAddition = { voicingId: string };
+
+const menuHideTravel = 72;
+const menuShowTravel = 12;
+const firstTitleInset = 8;
 
 export function ChordPicker({
   initialRoot,
@@ -46,7 +50,6 @@ export function ChordPicker({
     setDialogElement(node);
   }, []);
   const search = useRef<HTMLInputElement>(null);
-  const resultsScroll = useRef<HTMLDivElement>(null);
   const lastScrollTop = useRef(0);
   const scrollTravel = useRef(0);
   const opener = useRef(
@@ -92,27 +95,32 @@ export function ChordPicker({
     setSuggestionsOpen(false);
     setMenusHidden(true);
   };
-  const handleResultsScroll = () => {
-    const top = resultsScroll.current?.scrollTop ?? 0;
+  const handleResultsScroll = ({ currentTarget: scroller }: UIEvent<HTMLDivElement>) => {
+    const top = scroller.scrollTop;
     const delta = top - lastScrollTop.current;
     lastScrollTop.current = top;
-    if (expanded) return;
-    if (groups.length <= 2) {
-      scrollTravel.current = 0;
-      setMenusHidden(false);
-      return;
-    }
-    if (top <= 2) {
+    if (expanded || delta === 0) return;
+    if (groups.length <= 2 || top <= 2) {
       scrollTravel.current = 0;
       setMenusHidden(false);
       return;
     }
     if (Math.sign(delta) !== Math.sign(scrollTravel.current)) scrollTravel.current = delta;
     else scrollTravel.current += delta;
-    if (scrollTravel.current >= 20) {
+    if (!menusHidden && scrollTravel.current >= menuHideTravel) {
       scrollTravel.current = 0;
+      const firstChord = scroller.querySelector(".chord-group");
+      const title = firstChord?.querySelector(".chord-fact-button");
+      const viewportTop = scroller.getBoundingClientRect().top;
+      if (firstChord && title && firstChord.getBoundingClientRect().bottom > viewportTop) {
+        const titleTop = title.getBoundingClientRect().top;
+        if (titleTop < viewportTop) {
+          scroller.scrollTop = top + titleTop - viewportTop - firstTitleInset;
+          lastScrollTop.current = scroller.scrollTop;
+        }
+      }
       hideMenus();
-    } else if (scrollTravel.current <= -12) {
+    } else if (menusHidden && scrollTravel.current <= -menuShowTravel) {
       scrollTravel.current = 0;
       setMenusHidden(false);
     }
@@ -408,7 +416,7 @@ export function ChordPicker({
       </div>
       </div>
       </div>
-      <div className="picker-scroll" ref={resultsScroll} onScroll={handleResultsScroll} inert={expanded !== null} aria-hidden={expanded !== null}>
+      <div className="picker-scroll" onScroll={handleResultsScroll} inert={expanded !== null} aria-hidden={expanded !== null}>
       {playback && <div className="picker-playback">{playback}</div>}
       <div className="picker-results">
         <div className="results-count" role="status">
