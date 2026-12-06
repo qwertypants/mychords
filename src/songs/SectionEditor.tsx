@@ -14,10 +14,13 @@ import {
   X,
 } from "lucide-react";
 import type { Section, ChordEntry } from "./types";
-import type { Voicing } from "../chords/types";
+import { pianoVoicings } from "../chords/piano";
+import type { PlayableVoicing } from "../chords/piano";
+import { useInstrument } from "../chords/instrument";
+import { entryVoicing } from "./preview";
 import { catalog, getVoicing } from "../chords/catalog";
 import { groupChords } from "../chords/browse";
-import { ChordDiagram } from "../chords/ChordDiagram";
+import { InstrumentDiagram } from "../chords/InstrumentDiagram";
 import { ChordFactButton } from "../chords/ChordFactButton";
 import { previewEntryId } from "../audio/guitar";
 import { useMotion, useViewEntrance } from "../motion";
@@ -37,7 +40,7 @@ type Props = {
   addedEntryId?: string;
   onQuickAdd: (action: QuickAction) => void;
   onBrowseChord: (entryId: string, root: string) => void;
-  onHear: (v: Voicing, entryId: string, stringIndex?: number) => void;
+  onHear: (v: PlayableVoicing, entryId: string, stringIndex?: number) => void;
   onPlay: () => void;
   playing: boolean;
   onStop: () => void;
@@ -86,10 +89,12 @@ function ChordCard({
       y: 0, scale: 1, opacity: 1, duration: 0.28, ease: "power2.out", clearProps: "transform,opacity",
     });
   });
-  const voicing = getVoicing(entry.voicingId);
+  const { instrument } = useInstrument();
+  const voicing = entryVoicing(entry, instrument);
   const name = useFitText<HTMLHeadingElement>(voicing?.label ?? "");
   if (!voicing) return null;
-  const shapes = shapesByChord.get(`${voicing.root}:${voicing.suffix}`) ?? [voicing];
+  const piano = "midi" in voicing;
+  const shapes = piano ? pianoVoicings(voicing) : shapesByChord.get(`${voicing.root}:${voicing.suffix}`) ?? [voicing];
   const shapeIndex = shapes.findIndex((shape) => shape.id === voicing.id);
   const previous = shapes[shapeIndex - 1];
   const next = shapes[shapeIndex + 1];
@@ -126,7 +131,7 @@ function ChordCard({
         </div>
       </div>
       <div ref={diagram} className="song-chord-diagram">
-        <ChordDiagram
+        <InstrumentDiagram
           voicing={voicing}
           playing={active}
           strumInterval={strumInterval}
@@ -145,7 +150,7 @@ function ChordCard({
           className="icon-button"
           onClick={() => previous && onSelectShape(previous.id)}
           disabled={!previous}
-          aria-label={`Previous shape for ${voicing.label}, position ${index + 1}`}
+          aria-label={`Previous ${piano ? "voicing" : "shape"} for ${voicing.label}, position ${index + 1}`}
         >
           <ArrowLeft size={16} />
         </button>
@@ -153,7 +158,7 @@ function ChordCard({
           className="icon-button"
           onClick={() => next && onSelectShape(next.id)}
           disabled={!next}
-          aria-label={`Next shape for ${voicing.label}, position ${index + 1}`}
+          aria-label={`Next ${piano ? "voicing" : "shape"} for ${voicing.label}, position ${index + 1}`}
         >
           <ArrowRight size={16} />
         </button>

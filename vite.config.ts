@@ -10,7 +10,7 @@ export default defineConfig({
       id: "./",
       name: "MyChords",
       short_name: "MyChords",
-      description: "Your offline guitar chord notebook.",
+      description: "Your offline guitar and piano chord notebook.",
       start_url: "./",
       scope: "./",
       display: "standalone",

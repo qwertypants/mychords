@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { createGuitarPlayer } from "./guitar";
+import { createSamplePlayer } from "./guitar";
 import type { PlaybackState } from "./guitar";
 import { catalog } from "../chords/catalog";
 const nodes: {
@@ -68,7 +68,7 @@ test("Stop during loading prevents a late decode from making sound", async () =>
     "fetch",
     vi.fn(() => waiting),
   );
-  const player = createGuitarPlayer(),
+  const player = createSamplePlayer(),
     states: PlaybackState[] = [];
   const pending = player.play([item], (s) => states.push(s));
   await vi.advanceTimersByTimeAsync(0);
@@ -81,7 +81,7 @@ test("Stop during loading prevents a late decode from making sound", async () =>
   player.dispose();
 });
 test("a newer Hear supersedes the previous run and Stop cleans up sources", async () => {
-  const player = createGuitarPlayer(),
+  const player = createSamplePlayer(),
     states: PlaybackState[] = [];
   await player.play([item], (s) => states.push(s));
   const first = [...nodes];
@@ -101,7 +101,7 @@ test("failed load can be retried; empty playback is idle", async () => {
     "fetch",
     vi.fn(async () => new Response("", { status: 503 })),
   );
-  const player = createGuitarPlayer(),
+  const player = createSamplePlayer(),
     states: PlaybackState[] = [];
   await player.play([item], (s) => states.push(s));
   expect(states.at(-1)?.status).toBe("error");
@@ -114,7 +114,7 @@ test("failed load can be retried; empty playback is idle", async () => {
 });
 
 test("slow playback lets the final note ring after the normal preview end", async () => {
-  const player = createGuitarPlayer();
+  const player = createSamplePlayer();
   const states: PlaybackState[] = [];
   const voicing = catalog.find((v) => v.frets.every((fret) => fret >= 0));
   if (!voicing) throw new Error("Six-string fixture unavailable");

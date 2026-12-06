@@ -6,8 +6,9 @@ import {
 } from "@dnd-kit/core";
 import type { CollisionDetection, DragMoveEvent, KeyboardCoordinateGetter } from "@dnd-kit/core";
 import type { Song } from "./types";
-import { getVoicing } from "../chords/catalog";
-import { ChordDiagram } from "../chords/ChordDiagram";
+import { entryVoicing } from "./preview";
+import { useInstrument } from "../chords/instrument";
+import { InstrumentDiagram } from "../chords/InstrumentDiagram";
 import { moveChord } from "./commands";
 
 export type ChordDropTarget = { sectionId: string; index: number };
@@ -25,7 +26,8 @@ export function SongChordDnd({ song, onChange, children }: {
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const source = song.sections.find(s => s.chords.some(c => c.id === activeId));
   const entry = source?.chords.find(c => c.id === activeId);
-  const voicing = entry && getVoicing(entry.voicingId);
+  const { instrument } = useInstrument();
+  const voicing = entry && entryVoicing(entry, instrument);
 
   const keyboardCoordinates: KeyboardCoordinateGetter = (event, { active, currentCoordinates, context }) => {
     if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)) return;
@@ -145,7 +147,7 @@ export function SongChordDnd({ song, onChange, children }: {
       <DragOverlay dropAnimation={null}>
         {voicing && <article className="song-chord chord-drag-overlay" aria-hidden="true">
           <h3>{voicing.label}</h3>
-          <ChordDiagram voicing={voicing} playing={false} />
+          <InstrumentDiagram voicing={voicing} playing={false} />
         </article>}
       </DragOverlay>
       <span className="sr-only" role="status">{announcement}</span>

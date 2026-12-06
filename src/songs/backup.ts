@@ -64,7 +64,8 @@ function sameSong(a: Song, b: Song): boolean {
       return section.id === other.id && section.name === other.name &&
         section.chords.length === other.chords.length &&
         section.chords.every((chord, chordIndex) => chord.id === other.chords[chordIndex].id &&
-          chord.voicingId === other.chords[chordIndex].voicingId);
+          chord.voicingId === other.chords[chordIndex].voicingId &&
+          chord.pianoVoicingId === other.chords[chordIndex].pianoVoicingId);
     });
 }
 

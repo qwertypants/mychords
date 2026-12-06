@@ -3,7 +3,9 @@ import { createPortal } from "react-dom";
 import gsap from "gsap";
 import { X } from "lucide-react";
 import type { ChordGroup } from "./browse";
-import type { Voicing } from "./types";
+import { pianoVoicings } from "./piano";
+import type { PlayableVoicing } from "./piano";
+import { useInstrument } from "./instrument";
 import { VoicingCard } from "./VoicingCard";
 import { previewEntryId } from "../audio/guitar";
 
@@ -16,8 +18,10 @@ function ShapesIcon() {
   </svg>;
 }
 
-function shapesLabel(label: string, count: number) {
-  return `Shapes for ${label}, ${count} other ${count === 1 ? "shape" : "shapes"}`;
+function shapesLabel(label: string, count: number, piano: boolean) {
+  return piano
+    ? `Voicings for ${label}, ${count} other ${count === 1 ? "voicing" : "voicings"}`
+    : `Shapes for ${label}, ${count} other ${count === 1 ? "shape" : "shapes"}`;
 }
 type FanLayout = {
   origin: CardPosition;
@@ -73,16 +77,21 @@ export function ChordGroups({ selectionAction = "Add", groups, expanded, onExpan
   activeEntryId: string | null;
   strumInterval?: number;
   added: { voicingId: string } | null;
-  onHear: (v: Voicing, stringIndex?: number) => void;
-  onAdd: (v: Voicing) => void;
+  onHear: (v: PlayableVoicing, stringIndex?: number) => void;
+  onAdd: (v: PlayableVoicing) => void;
 }) {
   const [previewPlaying, setPreviewPlaying] = useState(false);
   const [layout, setLayout] = useState<FanLayout | null>(null);
   const triggers = useRef(new Map<string, HTMLButtonElement>());
   const fan = useRef<HTMLElement>(null);
-  const selected = groups.find(group => group.id === expanded);
+  const { instrument } = useInstrument();
+  const piano = instrument === "piano";
+  const voicingGroups = piano ? groups.map(group => ({
+    ...group, voicings: pianoVoicings(group.voicings[0]),
+  })) : groups;
+  const selected = voicingGroups.find(group => group.id === expanded);
   const selectedId = selected?.id;
-  const card = (v: Voicing, preview = false) => <VoicingCard selectionAction={selectionAction} key={v.id} voicing={v}
+  const card = (v: PlayableVoicing, preview = false) => <VoicingCard selectionAction={selectionAction} key={v.id} voicing={v}
     playing={preview === previewPlaying && activeEntryId === previewEntryId("picker", v.id)}
     strumInterval={strumInterval}
     added={added?.voicingId === v.id ? added : null} onHear={() => { setPreviewPlaying(preview); onHear(v); }} onNote={(stringIndex) => { setPreviewPlaying(preview); onHear(v, stringIndex); }} onAdd={() => onAdd(v)} />;
@@ -107,10 +116,14 @@ export function ChordGroups({ selectionAction = "Add", groups, expanded, onExpan
     return () => observer.disconnect();
   }, [dialog, selectedId]);
 
+  const fanOpen = Boolean(selectedId && layout && dialog);
+  useLayoutEffect(() => {
+    if (fanOpen) fan.current?.querySelector<HTMLButtonElement>(".shape-fan-close")?.focus({ preventScroll: true });
+  }, [fanOpen, selectedId]);
+
   useLayoutEffect(() => {
     if (!selectedId || !layout || !fan.current) return;
     const root = fan.current;
-    root.querySelector<HTMLButtonElement>(".shape-fan-close")?.focus({ preventScroll: true });
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const cards = root.querySelectorAll<HTMLElement>(".shape-fan-card");
     const animations = Array.from(cards, (element, index) => {
@@ -145,24 +158,24 @@ export function ChordGroups({ selectionAction = "Add", groups, expanded, onExpan
   };
 
   return <div className="voicing-grid grouped-chords">
-    {groups.map(group => <div className="chord-group" key={group.id}>
+    {voicingGroups.map(group => <div className="chord-group" key={group.id}>
       {card(group.voicings[0], true)}
       {group.voicings.length > 1 && <button className="shape-toggle" ref={node => { if (node) triggers.current.set(group.id, node); else triggers.current.delete(group.id); }}
         data-shape-count={group.voicings.length - 1}
-        aria-label={shapesLabel(group.label, group.voicings.length - 1)} aria-expanded={expanded === group.id}
+        aria-label={shapesLabel(group.label, group.voicings.length - 1, piano)} aria-expanded={expanded === group.id}
         aria-controls={expanded === group.id ? `shapes-${group.id}` : undefined} onClick={() => onExpand(group.id)}>
         {group.voicings.length - 1} <ShapesIcon />
       </button>}
     </div>)}
     {selected && dialog && layout && createPortal(<div className="shape-fan-backdrop" onClick={close}>
       <section className="shape-fan-canvas" ref={fan} id={`shapes-${selected.id}`}
-        aria-label={`Fingerings for ${selected.label}`} style={{ height: layout.height }}>
-        <button className="shape-fan-close" aria-label="Close shapes" onClick={event => { event.stopPropagation(); close(); }}><X size={20} aria-hidden="true" /></button>
-        <h4 className="sr-only">{selected.label} · {selected.voicings.length - 1} other {selected.voicings.length === 2 ? "shape" : "shapes"}</h4>
+        aria-label={`${piano ? "Voicings" : "Fingerings"} for ${selected.label}`} style={{ height: layout.height }}>
+        <button className="shape-fan-close" aria-label={piano ? "Close voicings" : "Close shapes"} onClick={event => { event.stopPropagation(); close(); }}><X size={20} aria-hidden="true" /></button>
+        <h4 className="sr-only">{selected.label} · {selected.voicings.length - 1} other {piano ? (selected.voicings.length === 2 ? "voicing" : "voicings") : (selected.voicings.length === 2 ? "shape" : "shapes")}</h4>
         <div className="shape-fan-origin chord-group" style={{ left: layout.origin.left, top: layout.origin.top, width: layout.width }}
           onClick={event => event.stopPropagation()}>
           {card(selected.voicings[0], true)}
-          <button className="shape-toggle" aria-label={shapesLabel(selected.label, selected.voicings.length - 1)} aria-expanded="true"
+          <button className="shape-toggle" aria-label={shapesLabel(selected.label, selected.voicings.length - 1, piano)} aria-expanded="true"
             aria-controls={`shapes-${selected.id}`} onClick={close}>
             {selected.voicings.length - 1} <ShapesIcon />
           </button>

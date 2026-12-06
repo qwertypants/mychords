@@ -165,7 +165,7 @@ test("a card root opens replacement mode without inherited search or fret restri
   render(<ChordPicker initialRoot="D" selectionAction="Replace" onHear={() => {}}
     onAdd={replace} onClose={() => {}} sectionName="Verse" activeEntryId={null} />);
   expect(screen.getByLabelText("Selected chord options")).toHaveTextContent(/^Root D$/);
-  expect(screen.getByRole("combobox")).toHaveValue("");
+  expect(screen.getByRole("combobox", { name: "Search chords" })).toHaveValue("");
   expect(screen.getByRole("button", { name: "D" })).toHaveAttribute("aria-pressed", "true");
   expect(within(screen.getByRole("group", { name: "Chord categories" })).getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("radio", { name: "Whole neck" })).toBeChecked();
@@ -271,13 +271,13 @@ test("combined types respect root, fret range, and search restrictions", () => {
     expect(Math.min(...frets)).toBeGreaterThanOrEqual(5);
     expect(Math.min(...frets)).toBeLessThanOrEqual(9);
   }
-  fireEvent.change(screen.getByRole("combobox"), { target: { value: "D7" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Search chords" }), { target: { value: "D7" } });
   expect(screen.getByRole("button", { name: "Major" })).toHaveAttribute("aria-pressed", "false");
   expect(screen.getByRole("button", { name: "Minor" })).toHaveAttribute("aria-pressed", "false");
   expect(screen.getByRole("radio", { name: "Whole neck" })).toBeChecked();
   fireEvent.click(screen.getByText("D7", { selector: ".chord-suggestions span" }));
   fireEvent.click(screen.getByRole("button", { name: "Sevenths" }));
-  expect(screen.getByRole("combobox")).toHaveValue("");
+  expect(screen.getByRole("combobox", { name: "Search chords" })).toHaveValue("");
   expect(screen.queryByText("No matching chords.")).not.toBeInTheDocument();
 });
 
@@ -290,5 +290,5 @@ test("selected types remain removable when a search has no matching chords", () 
   expect(major).toHaveAttribute("aria-pressed", "false");
   fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
   expect(within(screen.getByRole("group", { name: "Chord categories" })).getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByRole("combobox")).toHaveValue("");
+  expect(screen.getByRole("combobox", { name: "Search chords" })).toHaveValue("");
 });

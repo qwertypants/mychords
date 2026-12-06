@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { chordFact } from "./chordFact";
-import type { Voicing } from "./types";
+import type { PlayableVoicing } from "./piano";
 
-export function ChordFactButton({ voicing }: { voicing: Voicing }) {
+export function ChordFactButton({ voicing }: { voicing: PlayableVoicing }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLSpanElement>(null);

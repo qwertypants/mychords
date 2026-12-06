@@ -1,19 +1,19 @@
 import { useRef } from "react";
 import gsap from "gsap";
 import { Play, Plus, Check, Replace } from "lucide-react";
-import { ChordDiagram } from "./ChordDiagram";
+import { InstrumentDiagram } from "./InstrumentDiagram";
 import { ChordFactButton } from "./ChordFactButton";
-import type { Voicing } from "./types";
+import type { PlayableVoicing } from "./piano";
 import { pulseIcon, useMotion } from "../motion";
 type ChordAddition = { voicingId: string };
 export function VoicingCard({ selectionAction = "Add", voicing, playing, strumInterval, added, onHear, onNote, onAdd }: {
   selectionAction?: "Add" | "Replace";
-  voicing: Voicing;
+  voicing: PlayableVoicing;
   playing: boolean;
   strumInterval?: number;
   added: ChordAddition | null;
   onHear: () => void;
-  onNote: (stringIndex: number) => void;
+  onNote: (noteIndex: number) => void;
   onAdd: () => void;
 }) {
   const card = useRef<HTMLElement>(null);
@@ -29,7 +29,8 @@ export function VoicingCard({ selectionAction = "Add", voicing, playing, strumIn
     sweep.to(edges, { opacity: 0, duration: 0.125, clearProps: "transform,opacity" });
     pulseIcon(element.querySelector(".add-voicing svg"));
   });
-  const { id, label, frets } = voicing;
+  const { id, label } = voicing;
+  const position = "midi" in voicing ? voicing.position : voicing.frets.join(" ");
   return (
     <article ref={card} className={`voicing-card${playing ? " is-playing" : ""}`} data-voicing={id}>
       {added && (
@@ -40,13 +41,13 @@ export function VoicingCard({ selectionAction = "Add", voicing, playing, strumIn
       <div className="voicing-heading">
         <h3><ChordFactButton voicing={voicing} /></h3>
       </div>
-      <ChordDiagram voicing={voicing} playing={playing} strumInterval={strumInterval} onNote={onNote} />
-      {voicing.omissions && voicing.omissions.length > 0 && <p className="voicing-omissions">Omits {voicing.omissions.join(", ")}</p>}
+      <InstrumentDiagram voicing={voicing} playing={playing} strumInterval={strumInterval} onNote={onNote} />
+      {"omissions" in voicing && voicing.omissions && voicing.omissions.length > 0 && <p className="voicing-omissions">Omits {voicing.omissions.join(", ")}</p>}
       <div className="voicing-actions">
-        <button onClick={onHear} aria-label={`Hear ${label}, ${frets.join(" ")}`}>
+        <button onClick={onHear} aria-label={`Hear ${label}, ${position}`}>
           <Play size={18} fill="currentColor" aria-hidden="true" />
         </button>
-        <button className="add-voicing" onClick={onAdd} title={selectionAction} aria-label={`${selectionAction} ${label}, ${frets.join(" ")}`}>
+        <button className="add-voicing" onClick={onAdd} title={selectionAction} aria-label={`${selectionAction} ${label}, ${position}`}>
           {added ? <Check size={18} aria-hidden="true" /> : selectionAction === "Replace" ? <Replace size={18} aria-hidden="true" /> : <Plus size={18} aria-hidden="true" />}
         </button>
       </div>

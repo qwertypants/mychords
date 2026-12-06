@@ -7,7 +7,7 @@ export type SongDestination = { kind: "songs" } | { kind: "playlist"; id: string
 export type ImportResult = { kind: "song"; song: Song } | { kind: "playlist"; playlist: Playlist };
 
 function signature(song: Song): string {
-  return JSON.stringify([song.name, song.sections.map(section => [section.name, section.chords.map(chord => chord.voicingId)])]);
+  return JSON.stringify([song.name, song.sections.map(section => [section.name, section.chords.map(chord => [chord.voicingId, chord.pianoVoicingId])])]);
 }
 
 function freshSong(song: Song): Song {

@@ -1,15 +1,16 @@
 import { z } from "zod";
 import { midiForFrets, midiForString } from "../chords/pitch";
-import type { Voicing } from "../chords/types";
+import type { PlayableVoicing } from "../chords/piano";
+import type { Instrument } from "../chords/instrument";
 import { appRoot } from "../songs/routes";
-export type PreviewItem = { entryId: string; voicing: Voicing; stringIndex?: number };
+export type PreviewItem = { entryId: string; voicing: PlayableVoicing; stringIndex?: number };
 export type PlaybackState = {
   status: "idle" | "loading" | "playing" | "error";
   activeEntryId: string | null;
   message: string | null;
   strumInterval?: number;
 };
-export interface GuitarPlayer {
+export interface SamplePlayer {
   play(
     items: readonly PreviewItem[],
     onState: (s: PlaybackState) => void,
@@ -35,6 +36,10 @@ export function planStrums(
   const interval = STRUM_INTERVALS[speed];
   return items.flatMap((item, index) => {
     const chordStart = index * CHORD_INTERVAL;
+    if ("midi" in item.voicing) {
+      const notes = item.stringIndex === undefined ? item.voicing.midi : [item.voicing.midi[item.stringIndex]];
+      return notes.flatMap(midi => midi === undefined ? [] : [{ entryId: item.entryId, midi, at: chordStart }]);
+    }
     if (item.stringIndex !== undefined) {
       const midi = midiForString(item.voicing.frets, item.stringIndex);
       return midi === null ? [] : [{ entryId: item.entryId, midi, at: chordStart }];
@@ -50,17 +55,17 @@ export function nearestSample(
   midi: number,
   available: readonly number[],
 ): number {
-  if (!available.length) throw new Error("No guitar samples");
+  if (!available.length) throw new Error("No audio samples");
   return [...available].sort(
     (a, b) => Math.abs(midi - a) - Math.abs(midi - b) || a - b,
   )[0];
 }
-const manifestSchema = z.object({
+const manifestSchema = (instrument: Instrument) => z.object({
   samples: z
     .array(
       z.object({
         midi: z.number().int(),
-        file: z.string().regex(/^guitar\/[A-G][0-9]\.mp3$/),
+        file: z.string().regex(instrument === "guitar" ? /^guitar\/[A-G][0-9]\.mp3$/ : /^piano\/[A-G]s?[0-9]\.mp3$/),
       }),
     )
     .min(1),
@@ -70,9 +75,9 @@ const idle: PlaybackState = {
   activeEntryId: null,
   message: null,
 };
-export function createGuitarPlayer(): GuitarPlayer {
+export function createSamplePlayer(): SamplePlayer {
   let context: AudioContext | null = null;
-  let buffers: Promise<Map<number, AudioBuffer>> | null = null;
+  const buffers = new Map<Instrument, Promise<Map<number, AudioBuffer>>>();
   let run = 0;
   let disposed = false;
   let notify: (s: PlaybackState) => void = () => {};
@@ -96,20 +101,21 @@ export function createGuitarPlayer(): GuitarPlayer {
     gains.clear();
     notify(idle);
   }
-  function load(ctx: AudioContext): Promise<Map<number, AudioBuffer>> {
-    if (buffers) return buffers;
-    buffers = (async () => {
+  function load(ctx: AudioContext, instrument: Instrument): Promise<Map<number, AudioBuffer>> {
+    const cached = buffers.get(instrument);
+    if (cached) return cached;
+    const pending = (async () => {
       const response = await fetch(
-        `${appRoot()}audio/manifest.json`,
+        `${appRoot()}audio/${instrument === "piano" ? "piano-" : ""}manifest.json`,
       );
       if (!response.ok) throw new Error("Sample manifest unavailable");
-      const manifest = manifestSchema.parse(await response.json());
+      const manifest = manifestSchema(instrument).parse(await response.json());
       const loaded = await Promise.all(
         manifest.samples.map(async (sample) => {
           const response = await fetch(
             `${appRoot()}audio/${sample.file}`,
           );
-          if (!response.ok) throw new Error("Guitar sample unavailable");
+          if (!response.ok) throw new Error("Audio sample unavailable");
           const buffer = await ctx.decodeAudioData(
             await response.arrayBuffer(),
           );
@@ -118,10 +124,11 @@ export function createGuitarPlayer(): GuitarPlayer {
       );
       return new Map(loaded.map((s) => [s.midi, s.buffer]));
     })().catch((error) => {
-      buffers = null;
+      buffers.delete(instrument);
       throw error;
     });
-    return buffers;
+    buffers.set(instrument, pending);
+    return pending;
   }
   const later = (fn: () => void, ms: number) => {
     const timer = setTimeout(() => {
@@ -139,6 +146,7 @@ export function createGuitarPlayer(): GuitarPlayer {
         notify(idle);
         return;
       }
+      const instrument = "midi" in items[0].voicing ? "piano" : "guitar";
       try {
         context ??= new AudioContext();
         // Resume is invoked before the first await to preserve the tap's activation.
@@ -146,10 +154,11 @@ export function createGuitarPlayer(): GuitarPlayer {
         notify({
           status: "loading",
           activeEntryId: null,
-          message: "Loading acoustic guitar…",
+          message: `Loading acoustic ${instrument}…`,
         });
         await resumed;
-        const loaded = await load(context);
+        if (token !== run || disposed) return;
+        const loaded = await load(context, instrument);
         if (token !== run || disposed) return;
         const start = context.currentTime + START_DELAY;
         const keys = [...loaded.keys()];
@@ -164,7 +173,7 @@ export function createGuitarPlayer(): GuitarPlayer {
           source.playbackRate.value = 2 ** ((event.midi - sample) / 12);
           const at = start + event.at;
           gain.gain.setValueAtTime(0, at);
-          gain.gain.linearRampToValueAtTime(0.12, at + 0.005);
+          gain.gain.linearRampToValueAtTime(instrument === "piano" ? 0.1 : 0.12, at + 0.005);
           gain.gain.exponentialRampToValueAtTime(0.015, at + 1.5);
           gain.gain.linearRampToValueAtTime(0, at + 1.6);
           source.connect(gain);
@@ -188,7 +197,7 @@ export function createGuitarPlayer(): GuitarPlayer {
                   status: "playing",
                   activeEntryId: item.entryId,
                   message: null,
-                  strumInterval: STRUM_INTERVALS[speed],
+                  strumInterval: instrument === "piano" ? 0 : STRUM_INTERVALS[speed],
                 });
             },
             (START_DELAY + index * CHORD_INTERVAL) * 1000,
@@ -208,7 +217,7 @@ export function createGuitarPlayer(): GuitarPlayer {
         notify({
           status: "error",
           activeEntryId: null,
-          message: "Could not load guitar sound. Try again.",
+          message: `Could not load ${instrument} sound. Try again.`,
         });
       }
     },

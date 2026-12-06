@@ -2,10 +2,10 @@ import { zlibSync } from "fflate";
 import { test, expect } from "@playwright/test";
 import { storedLibrary, waitForAutosave, failSongWrites, addOpenC } from "../song-storage";
 import type { Page } from "@playwright/test";
-import { activate, expandFilters } from "../activate";
+import { activate } from "../activate";
 
 declare global {
-  interface Window { offlineAnalyser?: AnalyserNode }
+  interface Window { offlineRenderer?: OfflineAudioContext }
 }
 
 async function ready(page: Page, path: string) {
@@ -106,24 +106,16 @@ for (const path of ["/", "/mychords/"]) {
     }
     const installed = await context.newPage();
     await installed.addInitScript(() => {
-      const NativeContext = window.AudioContext;
-      window.AudioContext = class extends NativeContext {
-        constructor(options?: AudioContextOptions) {
-          super(options);
-          const analyser = this.createAnalyser();
-          window.offlineAnalyser = analyser;
-          const makeGain = this.createGain.bind(this);
-          this.createGain = () => {
-            const gain = makeGain();
-            gain.connect(analyser);
-            return gain;
-          };
-          const silent = makeGain();
-          silent.gain.value = 0;
-          analyser.connect(silent);
-          silent.connect(this.destination);
+      // Use the browser audio renderer without relying on a hardware output clock.
+      const Renderer = class extends OfflineAudioContext {
+        constructor() {
+          super(1, 44100 * 2, 44100);
+          window.offlineRenderer = this;
         }
+        override resume() { return Promise.resolve(); }
+        close() { return Promise.resolve(); }
       };
+      Object.defineProperty(window, "AudioContext", { value: Renderer });
     });
     await context.setOffline(true);
     await installed.goto(path);
@@ -132,28 +124,31 @@ for (const path of ["/", "/mychords/"]) {
     installed.on("pageerror", (error) => errors.push(error.message));
     await activate(installed.getByRole("button", { name: "Hear C", exact: true }));
     await expect(installed.getByText("Acoustic preview", { exact: true })).toBeVisible();
-    const peak = await installed.evaluate(async () => {
-      const analyser = window.offlineAnalyser;
-      if (!analyser) throw new Error("No offline audio analyser");
-      const frame = new Float32Array(analyser.fftSize);
-      let peak = 0;
-      const until = performance.now() + 400;
-      while (performance.now() < until) {
-        analyser.getFloatTimeDomainData(frame);
-        peak = Math.max(peak, ...frame.map(Math.abs));
-        await new Promise(requestAnimationFrame);
-      }
-      return peak;
+    const measurePeak = () => installed.evaluate(async () => {
+      const renderer = window.offlineRenderer;
+      if (!renderer) throw new Error("Missing audio renderer");
+      const rendered = await renderer.startRendering();
+      return rendered.getChannelData(0).reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0);
     });
+    const peak = await measurePeak();
     expect(peak).toBeGreaterThan(0.001);
     expect(peak).toBeLessThan(1);
     await activate(installed.getByRole("button", { name: "Stop playback" }));
+    await installed.getByLabel("Instrument").selectOption("piano");
+    await installed.reload();
+    await activate(installed.getByRole("button", { name: "Play E4", exact: true }).first());
+    await expect(installed.getByText("Acoustic preview", { exact: true })).toBeVisible();
+    const pianoPeak = await measurePeak();
+    expect(pianoPeak).toBeGreaterThan(0.001);
+    expect(pianoPeak).toBeLessThan(1);
+    await activate(installed.getByRole("button", { name: "Stop playback" }));
+    await installed.getByLabel("Instrument").selectOption("guitar");
     await activate(installed.getByRole("button", { name: "New song", exact: true }).filter({ visible: true }).first());
     await installed.getByLabel("Song name", { exact: true }).fill("Offline song");
     await activate(installed.getByRole("button", { name: "Add chord", exact: true }).first());
-    await expandFilters(installed);
-    await activate(installed.getByRole("button", { name: "Major", exact: true }));
-    await activate(installed.getByRole("button", { name: /^Shapes for C, \d+ other shapes?$/ }));
+    await installed.getByRole("combobox", { name: "Search chords" }).fill("C");
+    await activate(installed.getByRole("option", { name: "C 7 shapes", exact: true }));
+    await activate(installed.getByRole("button", { name: "Shapes for C, 6 other shapes", exact: true }));
     await activate(installed.getByRole("region", { name: "Fingerings for C", exact: true })
       .getByRole("button", { name: "Add C, -1 3 2 0 1 0", exact: true }));
     await activate(installed.getByRole("button", { name: "Close shapes" }));

@@ -60,7 +60,9 @@ test("share an ordered playlist into another library and reuse exact songs", asy
   await seed(page, { version: 1, songs: [a, b], playlists: [{ id: "set", name: "Evening set", songIds: [b.id, a.id] }] });
   await captureClipboard(page);
   await page.goto("/songs");
-  await activate(page.getByRole("button", { name: "Evening set 2", exact: true }));
+  if (test.info().project.use.hasTouch)
+    await activate(page.getByRole("button", { name: /^Choose collection:/ }));
+  await activate(page.getByRole("navigation", { name: "Playlists" }).getByRole("button", { name: "Evening set 2", exact: true }));
   await activate(page.getByRole("button", { name: "Share playlist Evening set" }));
   const link = await page.locator("html").getAttribute("data-copied");
   expect(link).toContain("?playlist=1.");

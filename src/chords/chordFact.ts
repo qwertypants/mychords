@@ -1,6 +1,6 @@
 import { roots } from "./catalog";
 import { midiForFrets } from "./pitch";
-import type { Voicing } from "./types";
+import type { PlayableVoicing } from "./piano";
 
 const qualityFacts: Readonly<Record<string, string>> = {
   "5": "A power chord uses the root and a note seven semitones above it. The higher note vibrates about 1.5 times as fast as the root.",
@@ -14,12 +14,13 @@ const qualityFacts: Readonly<Record<string, string>> = {
   m7: "The minor third and minor seventh are seven semitones apart, the same spacing as a perfect fifth.",
   add9: "The added ninth has the same note name as the second. Both are two semitones above the root when you count within one octave.",
   "7b9": "The flat ninth has the same note name as the minor second. Within one octave, that pitch is one semitone above the root.",
-  "7#9": "Within one octave, the sharp ninth lies three semitones above the root and the major third lies four. On one string, that's one fret apart.",
+  "7#9": "Within one octave, the sharp ninth lies three semitones above the root and the major third lies four. That puts them one semitone apart.",
 };
 
 const noteName = (note: string) => note.replace("#", "♯").replace("b", "♭");
 
-export function chordFact({ root, suffix, frets }: Voicing): string {
+export function chordFact(voicing: PlayableVoicing): string {
+  const { root, suffix } = voicing;
   const [quality, bass] = suffix.split("/");
   const rootName = noteName(root);
   if (bass) {
@@ -40,7 +41,7 @@ export function chordFact({ root, suffix, frets }: Voicing): string {
   const fact = qualityFacts[quality === "sus4" ? "sus" : quality];
   if (fact) return fact;
 
-  const notes = midiForFrets(frets);
+  const notes = "midi" in voicing ? voicing.midi : midiForFrets(voicing.frets);
   const rootPitch = roots.indexOf(root);
   if (notes.some(note => note % 12 === rootPitch && notes.includes(note + 12))) {
     return `This shape plays ${rootName} an octave apart on two strings. The higher ${rootName} vibrates at twice the frequency of the lower one.`;

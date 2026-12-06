@@ -1,6 +1,10 @@
 import { z } from "zod";
 const id = z.string().min(1);
-export const entrySchema = z.object({ id, voicingId: z.string().min(1) });
+export const chordVoicingSchema = z.object({
+  voicingId: z.string().min(1),
+  pianoVoicingId: z.string().min(1).optional(),
+});
+export const entrySchema = chordVoicingSchema.extend({ id });
 export const sectionSchema = z.object({
   id,
   name: z.string().max(200),

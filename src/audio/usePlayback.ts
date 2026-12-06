@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { createGuitarPlayer, STRUM_INTERVALS } from "./guitar";
-import type { PreviewItem, GuitarPlayer, PlaybackState, StrumSpeed } from "./guitar";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createSamplePlayer, STRUM_INTERVALS } from "./guitar";
+import type { PreviewItem, SamplePlayer, PlaybackState, StrumSpeed } from "./guitar";
 
 const STRUM_SPEED_KEY = "mychords.strumSpeed";
 
@@ -14,7 +14,7 @@ function readStrumSpeed(): StrumSpeed {
   return "normal";
 }
 export function usePlayback() {
-  const player = useRef<GuitarPlayer | null>(null);
+  const player = useRef<SamplePlayer | null>(null);
   const [strumSpeed, setStrumSpeed] = useState(readStrumSpeed);
   const [state, setState] = useState<PlaybackState>({
     status: "idle",
@@ -32,6 +32,7 @@ export function usePlayback() {
       player.current = null;
     };
   }, []);
+  const stop = useCallback(() => player.current?.stop(), []);
   return {
     state,
     strumSpeed,
@@ -44,9 +45,9 @@ export function usePlayback() {
       }
     },
     play: (items: readonly PreviewItem[]) => {
-      player.current ??= createGuitarPlayer();
+      player.current ??= createSamplePlayer();
       void player.current.play(items, setState, strumSpeed);
     },
-    stop: () => player.current?.stop(),
+    stop,
   };
 }

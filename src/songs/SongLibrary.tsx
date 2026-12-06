@@ -8,9 +8,11 @@ import {
   ArrowRight,
 } from "lucide-react";
 import type { Song } from "./types";
-import type { Voicing } from "../chords/types";
+import { selectedPianoVoicing } from "../chords/piano";
+import type { PlayableVoicing } from "../chords/piano";
+import { useInstrument } from "../chords/instrument";
 import { getVoicing, catalog } from "../chords/catalog";
-import { ChordDiagram } from "../chords/ChordDiagram";
+import { InstrumentDiagram } from "../chords/InstrumentDiagram";
 import { ChordFactButton } from "../chords/ChordFactButton";
 import { PlaybackControls } from "../audio/PlaybackControls";
 import type { PlaybackState } from "../audio/guitar";
@@ -40,20 +42,22 @@ export function SongLibrary({
   onNew: () => void;
   onOpen: (s: Song) => void;
   onExplore: () => void;
-  onHear: (v: Voicing) => void;
+  onHear: (v: PlayableVoicing, noteIndex?: number) => void;
   playback: PlaybackState;
   strumSpeedControl?: React.ReactNode;
   onStop: () => void;
   onViewAll: () => void;
   onOpenShared: () => void;
 }) {
+  const { instrument } = useInstrument();
+  const piano = instrument === "piano";
   const main = useRef<HTMLElement>(null);
   useViewEntrance(main);
   return (
     <main ref={main} className="library-main" id="main-content" tabIndex={-1}>
       <section className="welcome">
         <div className="welcome-copy" data-motion-entrance>
-          <p className="eyebrow">YOUR GUITAR. YOUR IDEAS.</p>
+          <p className="eyebrow">YOUR {instrument.toUpperCase()}. YOUR IDEAS.</p>
           <h1 data-motion-heading>
             Good songs start
             <br />
@@ -83,22 +87,24 @@ export function SongLibrary({
         </div>
         <div
           className="hero-chords"
-          aria-label="Try a few acoustic guitar chords"
+          aria-label={`Try a few acoustic ${instrument} chords`}
         >
           <div className="hero-chord-row" data-motion-entrance>
-            {examples.map((v) => {
+            {examples.map((guitar) => {
+              const v = piano ? selectedPianoVoicing(guitar) : guitar;
               const playing = playback.activeEntryId === previewEntryId("library", v.id);
               return (
                 <div className={`hero-chord${playing ? " is-playing" : ""}`} key={v.id}>
                   <span className="motion-card-edge" aria-hidden="true" />
                   <div className="hero-chord-label"><ChordFactButton voicing={v} /></div>
+                  {piano && <InstrumentDiagram voicing={v} playing={playing} onNote={index => onHear(v, index)} />}
                   <button
                     type="button"
                     className={`hero-chord-play${playing ? " is-playing" : ""}`}
                     onClick={() => onHear(v)}
                     aria-label={`Hear ${v.label}`}
                   >
-                    <ChordDiagram voicing={v} playing={playing} strumInterval={playback.strumInterval} />
+                    {!piano && <InstrumentDiagram voicing={v} playing={playing} strumInterval={playback.strumInterval} />}
                     <span className="hero-hear">
                       <Play size={18} fill="currentColor" aria-hidden="true" />
                     </span>
@@ -143,7 +149,7 @@ export function SongLibrary({
             <h3>Every idea deserves a page.</h3>
             <p>
               Your songs will live here, ready for the next time
-              <br className="desktop-break" /> you pick up your guitar.
+              <br className="desktop-break" /> {piano ? "you sit down at the piano." : "you pick up your guitar."}
             </p>
             <button className="text-button" onClick={onNew}>
               Start your first song
@@ -163,11 +169,9 @@ export function SongLibrary({
           <Music2 size={23} />
         </span>
         <span>
-          <strong>The whole neck, at your fingertips.</strong>
-          <span>
-            {catalog.length.toLocaleString()} voicings · 12 roots · Open shapes
-            to fret 22
-          </span>
+          <strong>{piano ? "Explore piano chords and inversions." : "The whole neck, at your fingertips."}</strong>
+          <span>{piano ? "12 roots · Keyboard voicings"
+            : `${catalog.length.toLocaleString()} voicings · 12 roots · Open shapes to fret 22`}</span>
         </span>
         <ArrowUpRight size={22} />
       </button>

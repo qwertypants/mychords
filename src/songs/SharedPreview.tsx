@@ -4,11 +4,11 @@ import type { SharedContent } from "./share";
 import type { SongDestination } from "./sharedImport";
 import type { PlaybackState, PreviewItem } from "../audio/guitar";
 import { previewEntryId } from "../audio/guitar";
-import { ChordDiagram } from "../chords/ChordDiagram";
-import { getVoicing } from "../chords/catalog";
+import { InstrumentDiagram } from "../chords/InstrumentDiagram";
+import { useInstrument } from "../chords/instrument";
 import { PlaybackControls } from "../audio/PlaybackControls";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { songPreview } from "./preview";
+import { entryVoicing, songPreview } from "./preview";
 import { createId } from "./createId";
 import { ShareHandoff } from "./ShareHandoff";
 
@@ -18,6 +18,7 @@ export function SharedPreview({ content, link, playlists, onSave, onClose, onPla
   onClose: () => void; onPlay: (items: PreviewItem[]) => void; onStop: () => void;
   playback: PlaybackState; strumSpeedControl: React.ReactNode;
 }) {
+  const { instrument } = useInstrument();
   const [selected, setSelected] = useState<Song | null>(null);
   const [choosePlaylist, setChoosePlaylist] = useState(false);
   const [destination, setDestination] = useState(playlists[0]?.id ?? "new");
@@ -52,19 +53,19 @@ export function SharedPreview({ content, link, playlists, onSave, onClose, onPla
     {error && !choosePlaylist && <p role="alert">{error} Try saving again.</p>}
     {song ? <>
       <div className="shared-actions">{strumSpeedControl}
-        <button className="button secondary" disabled={!playing && !songPreview(song).length}
-          onClick={() => playing ? onStop() : onPlay(songPreview(song))}>{playing ? "Stop playback" : "Play all chords"}</button>
+        <button className="button secondary" disabled={!playing && !songPreview(song, undefined, instrument).length}
+          onClick={() => playing ? onStop() : onPlay(songPreview(song, undefined, instrument))}>{playing ? "Stop playback" : "Play all chords"}</button>
       </div>
       {playback.status === "error" && <PlaybackControls state={playback} onStop={onStop} />}
       {song.sections.map(section => <section className="shared-section" key={section.id}>
         <h2>{section.name || "Section"}</h2>
         <div className="shared-chords">{section.chords.map((entry, index) => {
-          const voicing = getVoicing(entry.voicingId);
+          const voicing = entryVoicing(entry, instrument);
           if (!voicing) return null;
           const entryId = previewEntryId("song", entry.id);
           return <article className="song-chord" key={entry.id} data-voicing={voicing.id}>
             <h3>{voicing.label}</h3>
-            <ChordDiagram voicing={voicing} playing={playback.activeEntryId === entryId} strumInterval={playback.strumInterval}
+            <InstrumentDiagram voicing={voicing} playing={playback.activeEntryId === entryId} strumInterval={playback.strumInterval}
               onNote={stringIndex => onPlay([{ entryId: `song-note:${entry.id}:${stringIndex}`, voicing, stringIndex }])} />
             <button className="hear-chord" aria-label={`Hear ${voicing.label}, position ${index + 1}`}
               onClick={() => onPlay([{ entryId, voicing }])}>Hear</button>

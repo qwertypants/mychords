@@ -1,3 +1,4 @@
+import { useInstrument } from "../chords/instrument";
 import { Play, Square, Volume2, LoaderCircle } from "lucide-react";
 import type { PlaybackState } from "./guitar";
 export function PlaybackControls({
@@ -7,6 +8,7 @@ export function PlaybackControls({
   state: PlaybackState;
   onStop: () => void;
 }) {
+  const { instrument } = useInstrument();
   return (
     <div className={`playback-status ${state.status}`} role="status">
       {state.status === "loading" ? (
@@ -18,7 +20,7 @@ export function PlaybackControls({
       )}
       <span>
         {state.message ??
-          (state.status === "playing" ? "Acoustic preview" : "Acoustic guitar")}
+          (state.status === "playing" ? "Acoustic preview" : `Acoustic ${instrument}`)}
       </span>
       {(state.status === "playing" || state.status === "loading") && (
         <button onClick={onStop} aria-label="Stop playback">

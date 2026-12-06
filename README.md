@@ -1,6 +1,6 @@
 # MyChords
 
-A mobile-first guitar chord notebook. Browse exact fingerings across the neck, preview sampled acoustic guitar, arrange chords into named sections, and save songs in your browser.
+A mobile-first guitar and piano chord notebook. Browse guitar fingerings and piano voicings, hear sampled playback, arrange chords into sections, and save songs in your browser. The instrument switch applies throughout the app, and each chord can retain a different voicing on each instrument.
 
 ## Run locally
 
@@ -51,7 +51,7 @@ This version uses standard six-string tuning, no capo or alternate tunings.
 
 ## Install and use offline
 
-Open the production site online and wait for **Ready offline**. MyChords downloads the complete app, catalog, fonts, credits and all guitar samples, including sounds you have not played yet. After that, you can reopen the app, browse chords, preview sound and save songs without a connection. The browser must retain its site storage.
+Open the production site online and wait for **Ready offline**. MyChords downloads the complete app, catalog, fonts, credits and all guitar and piano samples, including sounds you have not played yet. After that, you can reopen the app, browse chords, preview sound and save songs without a connection. The browser must retain its site storage.
 
 Choose **Install MyChords** when offered by your browser. On iPhone or iPad, the button explains how to use Safari’s **Share → Add to Home Screen**. Installation is optional; offline use also works in a browser tab. Browser and installed-app song storage may be separate on some platforms.
 

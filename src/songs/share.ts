@@ -2,11 +2,13 @@ import { createId } from "./createId";
 import { z } from "zod";
 import { getVoicing } from "../chords/catalog";
 import { Unzlib, zlibSync } from "fflate";
+import { matchingPianoVoicing } from "../chords/piano";
+import { chordVoicingSchema } from "./types";
 import type { Playlist, Song } from "./types";
 
 export const MAX_SHARE_URL = 8000;
 const MAX_PAYLOAD_BYTES = 32 * 1024;
-const snapshotSchema = z.object({
+const guitarSnapshotSchema = z.object({
   version: z.literal(1),
   name: z.string().max(200),
   sections: z.array(z.object({
@@ -14,6 +16,19 @@ const snapshotSchema = z.object({
     chords: z.array(z.string().min(1).refine((id) => Boolean(getVoicing(id)))),
   })),
 });
+
+const pianoSnapshotSchema = z.object({
+  version: z.literal(2),
+  name: z.string().max(200),
+  sections: z.array(z.object({
+    name: z.string().max(200),
+    chords: z.array(chordVoicingSchema.refine(({ voicingId, pianoVoicingId }) => {
+      const guitar = getVoicing(voicingId);
+      return Boolean(guitar && (!pianoVoicingId || matchingPianoVoicing(guitar, pianoVoicingId)));
+    })),
+  })),
+}).refine(snapshot => snapshot.sections.some(section => section.chords.some(chord => chord.pianoVoicingId)));
+const snapshotSchema = z.discriminatedUnion("version", [guitarSnapshotSchema, pianoSnapshotSchema]);
 
 export function createShareUrl(song: Song, location: string): string {
   const snapshot = snapshotSong(song);
@@ -48,12 +63,19 @@ export function readSharedSong(location: string): Song | null {
 
 export type SharedContent = { kind: "song"; song: Song } | { kind: "playlist"; name: string; songs: Song[] };
 export const MAX_PLAYLIST_BYTES = 256 * 1024;
-const playlistSnapshotSchema = z.object({
-  version: z.literal(1), name: z.string().trim().min(1).max(200), songs: z.array(snapshotSchema),
-});
+const playlistName = z.string().trim().min(1).max(200);
+const playlistSnapshotSchema = z.discriminatedUnion("version", [
+  z.object({ version: z.literal(1), name: playlistName, songs: z.array(guitarSnapshotSchema) }),
+  z.object({ version: z.literal(2), name: playlistName, songs: z.array(snapshotSchema) }),
+]);
 
 function snapshotSong(song: Song) {
-  return snapshotSchema.parse({ version: 1, name: song.name, sections: song.sections.map(section => ({
+  if (song.sections.some(section => section.chords.some(chord => chord.pianoVoicingId))) {
+    return pianoSnapshotSchema.parse({ version: 2, name: song.name, sections: song.sections.map(section => ({
+      name: section.name, chords: section.chords.map(({ voicingId, pianoVoicingId }) => ({ voicingId, pianoVoicingId })),
+    })) });
+  }
+  return guitarSnapshotSchema.parse({ version: 1, name: song.name, sections: song.sections.map(section => ({
     name: section.name, chords: section.chords.map(chord => chord.voicingId),
   })) });
 }
@@ -61,7 +83,9 @@ function snapshotSong(song: Song) {
 function materialize(snapshot: z.infer<typeof snapshotSchema>): Song {
   return { id: createId(), name: snapshot.name, updatedAt: new Date().toISOString(),
     sections: snapshot.sections.map(section => ({ id: createId(), name: section.name,
-      chords: section.chords.map(voicingId => ({ id: createId(), voicingId })),
+      chords: section.chords.map(chord => ({
+        id: createId(), ...(typeof chord === "string" ? { voicingId: chord } : chord),
+      })),
     })),
   };
 }
@@ -72,7 +96,8 @@ export function createPlaylistShareUrl(playlist: Playlist, songs: Song[], locati
     if (!song) throw new Error("This playlist has a missing song and cannot be shared.");
     return snapshotSong(song);
   });
-  const snapshot = playlistSnapshotSchema.parse({ version: 1, name: playlist.name, songs: ordered });
+  const version = ordered.some(song => song.version === 2) ? 2 : 1;
+  const snapshot = playlistSnapshotSchema.parse({ version, name: playlist.name, songs: ordered });
   const bytes = new TextEncoder().encode(JSON.stringify(snapshot));
   if (bytes.length > MAX_PLAYLIST_BYTES) throw new Error("This playlist is too large to share as a link.");
   const compressed = zlibSync(bytes);
@@ -81,7 +106,7 @@ export function createPlaylistShareUrl(playlist: Playlist, songs: Song[], locati
   const url = new URL(location);
   url.search = "";
   url.hash = "";
-  url.searchParams.set("playlist", "1." + encoded);
+  url.searchParams.set("playlist", `${version}.${encoded}`);
   if (url.href.length > MAX_SHARE_URL) throw new Error("This playlist is too large to share as a link.");
   return url.href;
 }
@@ -126,10 +151,11 @@ export function readSharedContent(location: string): SharedContent | null {
       const song = readSharedSong(location);
       return song ? { kind: "song", song } : null;
     }
-    const match = /^1\.([A-Za-z0-9_-]+)$/.exec(playlists[0]);
+    const match = /^([12])\.([A-Za-z0-9_-]+)$/.exec(playlists[0]);
     if (!match) throw new Error();
-    const bytes = Uint8Array.from(atob(match[1].replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0));
+    const bytes = Uint8Array.from(atob(match[2].replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0));
     const snapshot = playlistSnapshotSchema.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(decompress(bytes))));
+    if (snapshot.version !== Number(match[1])) throw new Error();
     return { kind: "playlist", name: snapshot.name, songs: snapshot.songs.map(materialize) };
   } catch {
     throw new Error(`This shared ${kind} link is invalid, unsupported, or too large. Your saved songs have not changed.`);

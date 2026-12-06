@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { waitForAutosave } from "./song-storage";
-import { activate, expandFilters } from "./activate";
+import { activate } from "./activate";
 
 test("note labels follow the fingering everywhere a chord chart appears", async ({ page }) => {
   await page.addInitScript(() => {
@@ -21,10 +21,10 @@ test("note labels follow the fingering everywhere a chord chart appears", async 
   await activate(page.getByRole("button", { name: "Add chord", exact: true }).first());
   await expect(page.getByRole("dialog").locator(".chord-tone-key")).toHaveCount(0);
   await expect(page.locator(".voicing-card .chord-tone-key")).toHaveCount(0);
-  await expandFilters(page);
-  await activate(page.getByRole("button", { name: "Major", exact: true }));
+  await page.getByRole("combobox", { name: "Search chords" }).fill("C");
+  await activate(page.getByRole("option", { name: "C 7 shapes", exact: true }));
   await expect(page.locator(".chord-group [data-voicing='C:major:-1,3,2,0,1,0'] .string-letter")).toHaveText(["", "C", "E", "G", "C", "E"]);
-  await activate(page.getByRole("button", { name: /^Shapes for C, \d+ other shapes?$/ }));
+  await activate(page.getByRole("button", { name: "Shapes for C, 6 other shapes", exact: true }));
   const high = page.getByRole("region", { name: "Fingerings for C", exact: true }).locator("[data-voicing='C:major:8,10,10,9,8,8']");
   await expect(high.locator(".string-letter")).toHaveText(["C", "G", "C", "E", "G", "C"]);
   await expect(high.locator('.tone-note').first()).toHaveCSS("fill", "rgb(183, 45, 59)");

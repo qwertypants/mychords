@@ -10,7 +10,10 @@ import { groupChords, inCategory, primaryCategories, extraCategories, type Categ
 import { RootSelector } from "./RootSelector";
 import { NeckPositionSelect } from "./NeckPositionSelect";
 import { ChordGroups } from "./ChordGroups";
-import type { Voicing } from "./types";
+import { pianoVoicings } from "./piano";
+import type { PlayableVoicing } from "./piano";
+import { useInstrument } from "./instrument";
+import { InstrumentSelect } from "./InstrumentSelect";
 import { useMotion } from "../motion";
 import { readPickerPreferences, writePickerPreferences, type SelectedCategory } from "./pickerPreferences";
 
@@ -34,8 +37,8 @@ export function ChordPicker({
 }: {
   initialRoot?: string;
   selectionAction?: "Add" | "Replace";
-  onHear: (v: Voicing, stringIndex?: number) => void;
-  onAdd: (v: Voicing) => boolean;
+  onHear: (v: PlayableVoicing, stringIndex?: number) => void;
+  onAdd: (v: PlayableVoicing) => boolean;
   onClose: () => void;
   sectionName: string;
   playback?: React.ReactNode;
@@ -43,6 +46,8 @@ export function ChordPicker({
   strumInterval?: number;
   strumSpeedControl?: React.ReactNode;
 }) {
+  const { instrument } = useInstrument();
+  const piano = instrument === "piano";
   const dialog = useRef<HTMLDialogElement>(null);
   const [dialogElement, setDialogElement] = useState<HTMLDialogElement | null>(null);
   const setDialogRef = useCallback((node: HTMLDialogElement | null) => {
@@ -86,7 +91,7 @@ export function ChordPicker({
   const selectedOptions = [
     selectedGroupId ? { key: "chord", label: `Chord ${text}` } : root ? { key: "root", label: `Root ${root}` } : null,
     ...categories.map(category => ({ key: `category-${category}`, label: `Type ${category}` })),
-    region !== "all" ? { key: "region", label: `Frets ${region}–${region === "0" ? "4" : region === "5" ? "9" : region === "10" ? "14" : "22"}` } : null,
+    !piano && region !== "all" ? { key: "region", label: `Frets ${region}–${region === "0" ? "4" : region === "5" ? "9" : region === "10" ? "14" : "22"}` } : null,
   ].filter((option): option is { key: string; label: string } => option !== null);
   const hideMenus = () => {
     if (dialog.current?.querySelector(".picker-menu-stack")?.contains(document.activeElement)) {
@@ -173,11 +178,11 @@ export function ChordPicker({
       findVoicings({
         root,
         text,
-        minFret: region === "all" ? 0 : Number(region),
+        minFret: piano || region === "all" ? 0 : Number(region),
         maxFret:
-          region === "0" ? 4 : region === "5" ? 9 : region === "10" ? 14 : 22,
+          piano ? 22 : region === "0" ? 4 : region === "5" ? 9 : region === "10" ? 14 : 22,
       }),
-    [root, text, region],
+    [root, text, region, piano],
   );
   const suggestions = useMemo(() => {
     const query = text.trim().toLowerCase();
@@ -196,7 +201,7 @@ export function ChordPicker({
   const results = useMemo(() => available.filter(v =>
     (categories.length === 0 || categories.some(category => inCategory(v.suffix, category))) && (!selectedGroupId || `${v.root}:${v.suffix}` === selectedGroupId)
   ), [available, categories, selectedGroupId]);
-  const groups = useMemo(() => groupChords(results).sort((a, b) => roots.indexOf(a.root) - roots.indexOf(b.root)), [results]);
+  const groups = groupChords(results).sort((a, b) => roots.indexOf(a.root) - roots.indexOf(b.root));
   const filter = (fn: () => void) => {
     if (selectedGroupId) setText("");
     setSelectedGroupId(null);
@@ -265,6 +270,11 @@ export function ChordPicker({
             {selectedOptions.map(option => <span className="picker-selected-option" key={option.key}>{option.label}</span>)}
           </div>}
         </div>
+        <InstrumentSelect onChange={() => {
+          setExpanded(null);
+          setAdded(null);
+          setMenusHidden(false);
+        }} />
         <button
           className="icon-button"
           onClick={onClose}
@@ -372,7 +382,7 @@ export function ChordPicker({
                 aria-selected={index === activeSuggestion}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => selectSuggestion(group.id, group.label)}>
-                <span>{group.label}</span><small>{group.voicings.length} shapes</small>
+                <span>{group.label}</span><small>{piano ? `${pianoVoicings(group.voicings[0]).length} voicings` : `${group.voicings.length} shapes`}</small>
               </li>
             ))}
           </ul>
@@ -410,7 +420,7 @@ export function ChordPicker({
             onClick={() => toggleCategory(c)}>{c}</button>)}
         </div>}
         <div className="picker-option-groups">
-          <NeckPositionSelect value={region} onChange={value => filter(() => setRegion(value))} />
+          {!piano && <NeckPositionSelect value={region} onChange={value => filter(() => setRegion(value))} />}
           {strumSpeedControl && <div className="picker-strum-speed">{strumSpeedControl}</div>}
         </div>
       </div>
@@ -420,8 +430,10 @@ export function ChordPicker({
       {playback && <div className="picker-playback">{playback}</div>}
       <div className="picker-results">
         <div className="results-count" role="status">
-          <span><span>{groups.length} chords</span><span className="summary-separator"> · </span><span>{results.length} fingerings</span></span>
-          <span className="tuning-summary"><span>Standard tuning</span><span className="summary-separator"> · </span><span>E A D G B e</span></span>
+          <span><span>{groups.length} chords</span><span className="summary-separator"> · </span>
+            <span>{piano ? `${groups.reduce((count, group) => count + pianoVoicings(group.voicings[0]).length, 0)} voicings` : `${results.length} fingerings`}</span>
+          </span>
+          {!piano && <span className="tuning-summary"><span>Standard tuning</span><span className="summary-separator"> · </span><span>E A D G B e</span></span>}
         </div>
         {categories.length > 1 ? categories.map(category => {
           const matching = groups.filter(group => inCategory(group.voicings[0].suffix, category));
@@ -452,10 +464,10 @@ export function ChordPicker({
             Show more chords
           </button>
         )}
-        <p className="catalog-note">
+        {!piano && <p className="catalog-note">
           {catalog.length.toLocaleString()} fingerings across the neck.
           Available voicings vary by chord. × muted, ○ open.
-        </p>
+        </p>}
       </div>
       </div>
     </dialog>

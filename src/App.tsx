@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Guitar,
+  Piano,
   Plus,
   BookOpen,
   ArrowUpRight,
@@ -14,7 +15,10 @@ import { addChord, addSection, newSong, removeChord, removeSection, replaceChord
 import { getVoicing } from "./chords/catalog";
 import { ChordToneLegend } from "./chords/ChordToneLegend";
 import { ChordPicker } from "./chords/ChordPicker";
-import type { Voicing } from "./chords/types";
+import type { PlayableVoicing } from "./chords/piano";
+import { InstrumentContext, readInstrument, writeInstrument } from "./chords/instrument";
+import type { Instrument } from "./chords/instrument";
+import { InstrumentSelect } from "./chords/InstrumentSelect";
 import type { Song } from "./songs/types";
 import { usePlayback } from "./audio/usePlayback";
 import { previewEntryId } from "./audio/guitar";
@@ -32,7 +36,14 @@ export default function App() {
   const store = useSongLibrary();
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
   const audio = usePlayback();
-  const strumSpeedControl = (
+  const [instrument, setInstrument] = useState(readInstrument);
+  const changeInstrument = (next: Instrument) => {
+    if (next === instrument) return;
+    audio.stop();
+    setInstrument(next);
+    writeInstrument(next);
+  };
+  const strumSpeedControl = instrument === "guitar" && (
     <StrumSpeedSelect speed={audio.strumSpeed} onChange={audio.changeStrumSpeed} />
   );
   const [pickerFor, setPickerFor] = useState<
@@ -113,9 +124,9 @@ export default function App() {
     audio.stop();
     store.updateDraft(song);
   };
-  const hear = (voicing: Voicing, entryId: string, stringIndex?: number) =>
+  const hear = (voicing: PlayableVoicing, entryId: string, stringIndex?: number) =>
     audio.play([{ entryId, voicing, stringIndex }]);
-  function add(v: Voicing) {
+  function add(v: PlayableVoicing) {
     const song = store.draft;
     if (!pickerFor) return false;
     if (pickerFor.kind === "replace") {
@@ -167,7 +178,8 @@ export default function App() {
     }
   }, [screen]);
   return (
-    <div className="app-shell">
+    <InstrumentContext.Provider value={{ instrument, changeInstrument }}>
+    <div className="app-shell" data-instrument={instrument}>
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
@@ -180,13 +192,13 @@ export default function App() {
             onClick={goHome}
           >
             <span className="brand-icon">
-              <Guitar size={21} strokeWidth={1.6} />
+              {instrument === "piano" ? <Piano size={21} strokeWidth={1.6} /> : <Guitar size={21} strokeWidth={1.6} />}
             </span>
             <span>
               mychords<span className="brand-period">.</span>
             </span>
           </button>
-          <ChordToneLegend />
+          {instrument === "guitar" && <ChordToneLegend />}
         </div>
         <nav aria-label="Main navigation">
           <button
@@ -211,14 +223,17 @@ export default function App() {
             <ArrowUpRight size={14} />
           </button>
         </nav>
-        <button
-          className="header-new icon-button"
-          onClick={createSong}
-          disabled={blocked || store.savingShared}
-          aria-label="New song"
-        >
-          <Plus size={21} />
-        </button>
+        <div className="header-actions">
+          <InstrumentSelect />
+          <button
+            className="header-new icon-button"
+            onClick={createSong}
+            disabled={blocked || store.savingShared}
+            aria-label="New song"
+          >
+            <Plus size={21} />
+          </button>
+        </div>
       </header>
       {loading ? (
         <main className="recovery" id="main-content" tabIndex={-1}>
@@ -309,7 +324,7 @@ export default function App() {
           onNew={createSong}
           onOpen={(s) => transition(() => navigate({ kind: "song", id: s.id }))}
           onExplore={() => openPicker("new")}
-          onHear={(v) => hear(v, previewEntryId("library", v.id))}
+          onHear={(v, noteIndex) => hear(v, noteIndex === undefined ? previewEntryId("library", v.id) : `library-note:${v.id}:${noteIndex}`, noteIndex)}
           playback={audio.state}
           strumSpeedControl={strumSpeedControl}
           onStop={audio.stop}
@@ -544,5 +559,6 @@ export default function App() {
         </ConfirmDialog>
       )}
     </div>
+    </InstrumentContext.Provider>
   );
 }

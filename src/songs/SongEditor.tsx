@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { Plus, ArrowLeft, Trash2, ListMusic, ListPlus, Square } from "lucide-react";
 import type { Playlist, Song } from "./types";
-import type { Voicing } from "../chords/types";
+import type { PlayableVoicing } from "../chords/piano";
+import { useInstrument } from "../chords/instrument";
 import type { PlaybackState, PreviewItem } from "../audio/guitar";
 import { songPreview } from "./preview";
 import { SectionEditor } from "./SectionEditor";
@@ -55,7 +56,7 @@ export function SongEditor({
   playlistError: string | null;
   onAdd: (sectionId: string) => void;
   onBrowseChord: (sectionId: string, entryId: string, root: string) => void;
-  onHear: (v: Voicing, entryId: string, stringIndex?: number) => void;
+  onHear: (v: PlayableVoicing, entryId: string, stringIndex?: number) => void;
   onPlay: (items: PreviewItem[]) => void;
   onStop: () => void;
   onRemoveSection: (id: string) => void;
@@ -74,7 +75,8 @@ export function SongEditor({
   const [playbackTarget, setPlaybackTarget] = useState<
     { kind: "song" } | { kind: "section"; id: string } | null
   >(null);
-  const songItems = songPreview(song);
+  const { instrument } = useInstrument();
+  const songItems = songPreview(song, undefined, instrument);
   const playing = playback.status === "loading" || playback.status === "playing";
   const playingSong = playbackTarget?.kind === "song" && playing;
   function stop() {
@@ -128,7 +130,7 @@ export function SongEditor({
       </div>
       {saving && <span className="sr-only" role="status">Saving song…</span>}
       {playback.status === "error" && <p role="alert">{playback.message}</p>}
-      {strumSpeedControl && <StickyStrumSpeed>
+      <StickyStrumSpeed>
         {strumSpeedControl}
         <button className="song-play-all" disabled={!playingSong && !songItems.length}
           aria-label={playingSong ? "Stop song" : "Play all chords"}
@@ -140,7 +142,7 @@ export function SongEditor({
           {playingSong ? <Square size={20} aria-hidden="true" /> : <ListMusic size={20} aria-hidden="true" />}
           <span>{playingSong ? "Stop" : "Play all"}</span>
         </button>
-      </StickyStrumSpeed>}
+      </StickyStrumSpeed>
       <p className="sr-only" role="status" aria-atomic="true"><span key={addition?.entryId}>{addition?.message}</span></p>
       <SongChordDnd song={song} onChange={onChange}>
         {dropTarget => song.sections.map((section, i) => (
@@ -158,7 +160,7 @@ export function SongEditor({
                 : action === "random" ? randomSongChord(songChords)
                 : complementaryChord(section.chords.length ? section.chords : songChords);
               if (!voicing) return;
-              const next = addChord(song, section.id, voicing.id);
+              const next = addChord(song, section.id, voicing.id, action === "repeat" ? last?.pianoVoicingId : undefined);
               const entry = next.sections.find(item => item.id === section.id)?.chords.at(-1);
               if (!entry) return;
               setPlaybackTarget(null);
@@ -172,7 +174,7 @@ export function SongEditor({
             onHear={(...args) => { setPlaybackTarget(null); onHear(...args); }}
             playing={playbackTarget?.kind === "section" && playbackTarget.id === section.id && playing}
             onStop={stop}
-            onPlay={() => { setPlaybackTarget({ kind: "section", id: section.id }); onPlay(songPreview(song, section.id)); }}
+            onPlay={() => { setPlaybackTarget({ kind: "section", id: section.id }); onPlay(songPreview(song, section.id, instrument)); }}
             dropTarget={dropTarget}
             onChangeVoicing={(id, voicingId) =>
               onChange(replaceChordVoicing(song, section.id, id, voicingId))

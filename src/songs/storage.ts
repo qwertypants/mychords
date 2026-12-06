@@ -1,6 +1,7 @@
 import { librarySchema } from "./types";
 import type { Library } from "./types";
 import { getVoicing } from "../chords/catalog";
+import { matchingPianoVoicing } from "../chords/piano";
 import { hasChords } from "./commands";
 export const STORAGE_KEY = "mychords.library.v1";
 const DATABASE = "mychords";
@@ -25,8 +26,11 @@ export function parseLibrary(value: unknown): Library {
       ids.add(id);
     }
     for (const section of song.sections)
-      for (const chord of section.chords)
-        if (!getVoicing(chord.voicingId)) throw new Error("Missing voicing");
+      for (const chord of section.chords) {
+        const guitar = getVoicing(chord.voicingId);
+        if (!guitar || (chord.pianoVoicingId && !matchingPianoVoicing(guitar, chord.pianoVoicingId)))
+          throw new Error("Missing voicing");
+      }
   }
   for (const playlist of library.playlists ?? []) {
     if (ids.has(playlist.id)) throw new Error("Duplicate IDs");

@@ -1,3 +1,6 @@
+import { getVoicing } from "../chords/catalog";
+import { chordGroupId, defaultGuitarVoicing, getPianoVoicing, pianoOverrideId } from "../chords/piano";
+import type { ChordEntry } from "./types";
 import { createId } from "./createId";
 import type { Song, Section } from "./types";
 const stamp = (song: Song, sections: Section[]): Song => ({
@@ -157,11 +160,17 @@ function editSection(
 export function addChord(
   song: Song,
   sectionId: string,
-  voicingId: string,
+  selectedId: string,
+  repeatPianoId?: string,
 ): Song {
+  const piano = getPianoVoicing(selectedId);
+  const guitar = piano ? defaultGuitarVoicing(piano) : undefined;
+  if (piano && !guitar) return song;
+  const pianoVoicingId = piano ? pianoOverrideId(piano) : repeatPianoId;
   return editSection(song, sectionId, (s) => ({
     ...s,
-    chords: [...s.chords, { id: createId(), voicingId }],
+    chords: [...s.chords, { id: createId(), voicingId: guitar?.id ?? selectedId,
+      ...(pianoVoicingId && { pianoVoicingId }) }],
   }));
 }
 export function moveChord(
@@ -190,13 +199,24 @@ export function replaceChordVoicing(
   song: Song,
   sectionId: string,
   entryId: string,
-  voicingId: string,
+  selectedId: string,
 ): Song {
   const entry = song.sections.find((s) => s.id === sectionId)?.chords.find((c) => c.id === entryId);
-  if (!entry || entry.voicingId === voicingId) return song;
+  if (!entry) return song;
+  const oldGuitar = getVoicing(entry.voicingId);
+  const selectedPiano = getPianoVoicing(selectedId);
+  const nextGuitar = selectedPiano ? defaultGuitarVoicing(selectedPiano) : getVoicing(selectedId);
+  const sameChord = oldGuitar && nextGuitar && chordGroupId(oldGuitar) === chordGroupId(nextGuitar);
+  const voicingId = selectedPiano ? (sameChord ? entry.voicingId : nextGuitar?.id) : selectedId;
+  if (!voicingId) return song;
+  const pianoVoicingId = selectedPiano
+    ? pianoOverrideId(selectedPiano)
+    : sameChord ? entry.pianoVoicingId : undefined;
+  if (entry.voicingId === voicingId && entry.pianoVoicingId === pianoVoicingId) return song;
+  const replacement: ChordEntry = { id: entry.id, voicingId, ...(pianoVoicingId && { pianoVoicingId }) };
   return editSection(song, sectionId, (s) => ({
     ...s,
-    chords: s.chords.map((c) => c.id === entryId ? { ...c, voicingId } : c),
+    chords: s.chords.map((c) => c.id === entryId ? replacement : c),
   }));
 }
 export function removeChord(
