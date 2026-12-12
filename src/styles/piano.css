@@ -5,11 +5,11 @@
   margin-block: 5px 10px;
 }
 .piano-position, .piano-notes {
-  color: var(--muted);
-  font: 500 11px/1.4 var(--display);
+  color: var(--ink);
   text-align: center;
 }
-.piano-position { color: var(--ink); }
+.piano-position { font: 500 11px/1.4 var(--display); }
+.piano-notes { font: 600 1rem/1.4 var(--display); }
 .piano-keys {
   position: relative;
   isolation: isolate;
@@ -62,7 +62,3 @@
 }
 [data-instrument="piano"] .hero-chord-play { min-height: 44px; }
 [data-instrument="piano"] .hero-footnote:empty { display: none; }
-
-@media (max-width: 600px) {
-  .piano-notes { font-size: 10px; }
-}

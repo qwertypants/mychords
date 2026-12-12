@@ -89,10 +89,14 @@ test("switching in the picker saves piano inversions without changing the origin
   else await slow.press("Space");
   await expect(slow).toBeChecked();
   await expect(dialog.getByText("Standard tuning")).toHaveCount(0);
+  await expect(dialog.getByText("Root position", { exact: true })).toHaveCount(0);
   await activate(dialog.getByRole("button", { name: "Voicings for C, 2 other voicings", exact: true }));
   const fan = dialog.getByRole("region", { name: "Voicings for C", exact: true });
   const first = fan.locator(`[data-voicing="${pianoId}"]`);
-  await expect(first.locator(".piano-notes")).toHaveText("E4 · G4 · C5");
+  const notes = first.locator(".piano-notes");
+  await expect(notes).toHaveText("E4 · G4 · C5");
+  await expect(notes).toHaveCSS("font-size", "16px");
+  await expect(first.getByText("First inversion", { exact: true })).toBeVisible();
   await first.getByRole("button", { name: "Play C5", exact: true }).focus();
   await expect(first.getByRole("button", { name: "Play C5", exact: true })).toBeFocused();
   await page.screenshot({ path: info.outputPath("piano-voicings.png") });

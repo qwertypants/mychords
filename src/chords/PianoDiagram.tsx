@@ -18,7 +18,7 @@ export function PianoDiagram({ voicing, playing, onNote }: {
   const whiteWidth = 100 / whiteKeys;
   let whiteIndex = 0;
   return <div className={`piano-diagram${playing ? " is-playing" : ""}`}>
-    <span className="piano-position">{voicing.position}</span>
+    {voicing.position !== "Root position" && <span className="piano-position">{voicing.position}</span>}
     <div className="piano-keys" role={onNote ? "group" : undefined}
       aria-label={onNote ? `${voicing.label} keyboard, ${voicing.position}` : undefined}
       aria-hidden={onNote ? undefined : true}>
