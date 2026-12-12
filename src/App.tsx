@@ -43,7 +43,7 @@ export default function App() {
     setInstrument(next);
     writeInstrument(next);
   };
-  const strumSpeedControl = instrument === "guitar" && (
+  const strumSpeedControl = (
     <StrumSpeedSelect speed={audio.strumSpeed} onChange={audio.changeStrumSpeed} />
   );
   const [pickerFor, setPickerFor] = useState<

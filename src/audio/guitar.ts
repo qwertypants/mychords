@@ -36,18 +36,16 @@ export function planStrums(
   const interval = STRUM_INTERVALS[speed];
   return items.flatMap((item, index) => {
     const chordStart = index * CHORD_INTERVAL;
-    if ("midi" in item.voicing) {
-      const notes = item.stringIndex === undefined ? item.voicing.midi : [item.voicing.midi[item.stringIndex]];
-      return notes.flatMap(midi => midi === undefined ? [] : [{ entryId: item.entryId, midi, at: chordStart }]);
+    const { voicing, stringIndex } = item;
+    if (stringIndex !== undefined) {
+      const midi = "midi" in voicing ? voicing.midi[stringIndex] : midiForString(voicing.frets, stringIndex);
+      return midi == null ? [] : [{ entryId: item.entryId, midi, at: chordStart }];
     }
-    if (item.stringIndex !== undefined) {
-      const midi = midiForString(item.voicing.frets, item.stringIndex);
-      return midi === null ? [] : [{ entryId: item.entryId, midi, at: chordStart }];
-    }
-    return midiForFrets(item.voicing.frets).map((midi, stringIndex) => ({
+    const notes = "midi" in voicing ? voicing.midi : midiForFrets(voicing.frets);
+    return notes.map((midi, noteIndex) => ({
       entryId: item.entryId,
       midi,
-      at: chordStart + stringIndex * interval,
+      at: chordStart + noteIndex * interval,
     }));
   });
 }
@@ -197,7 +195,7 @@ export function createSamplePlayer(): SamplePlayer {
                   status: "playing",
                   activeEntryId: item.entryId,
                   message: null,
-                  strumInterval: instrument === "piano" ? 0 : STRUM_INTERVALS[speed],
+                  strumInterval: STRUM_INTERVALS[speed],
                 });
             },
             (START_DELAY + index * CHORD_INTERVAL) * 1000,

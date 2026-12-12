@@ -53,12 +53,14 @@ test("triads, altered tones, extensions and slash chords retain their exact keyb
   expect(choices("/B")[0].midi).toEqual([71, 72, 76, 79]);
 });
 
-test("piano chord playback strikes notes together and an individual key plays its exact register", () => {
+test.each([
+  ["slow", 0.1], ["normal", 0.025], ["together", 0],
+] as const)("piano chords follow %s timing and individual keys play immediately", (speed, interval) => {
   const [root, first] = choices("major");
-  expect(planStrums([{ entryId: "root", voicing: root }, { entryId: "first", voicing: first }], "slow"))
+  expect(planStrums([{ entryId: "root", voicing: root }, { entryId: "first", voicing: first }], speed))
     .toEqual([60, 64, 67, 64, 67, 72].map((midi, index) => ({
-      midi, entryId: index < 3 ? "root" : "first", at: index < 3 ? 0 : 1.8,
+      midi, entryId: index < 3 ? "root" : "first", at: (index < 3 ? 0 : 1.8) + (index % 3) * interval,
     })));
-  expect(planStrums([{ entryId: "note", voicing: first, stringIndex: 2 }]))
+  expect(planStrums([{ entryId: "note", voicing: first, stringIndex: 2 }], speed))
     .toEqual([{ entryId: "note", midi: 72, at: 0 }]);
 });

@@ -79,6 +79,15 @@ test("switching in the picker saves piano inversions without changing the origin
   const search = dialog.getByRole("combobox", { name: "Search chords" });
   await search.fill("C");
   await activate(dialog.getByRole("option", { name: "C 3 voicings", exact: true }));
+  const filters = dialog.getByRole("button", { name: "Filters", expanded: false });
+  if (await filters.isVisible()) await activate(filters);
+  const slow = dialog.getByRole("radio", { name: "Slow" });
+  const speed = dialog.getByRole("group", { name: "Strum speed" });
+  await expect(speed).toBeVisible();
+  expect(await speed.locator("label").evaluateAll(labels => new Set(labels.map(l => l.offsetTop)).size)).toBe(1);
+  if (info.project.use.hasTouch) await speed.locator('label[title="Slow"]').tap();
+  else await slow.press("Space");
+  await expect(slow).toBeChecked();
   await expect(dialog.getByText("Standard tuning")).toHaveCount(0);
   await activate(dialog.getByRole("button", { name: "Voicings for C, 2 other voicings", exact: true }));
   const fan = dialog.getByRole("region", { name: "Voicings for C", exact: true });

@@ -33,6 +33,9 @@
 .picker-option-groups .neck-position .icon-option:nth-child(n + 4) { grid-column: span 3; }
 .picker-option-groups .strum-speed .icon-options-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .picker-option-groups .strum-speed .icon-option:last-child { grid-column: 1 / -1; }
+.picker-strum-speed:only-child { grid-column: 1 / -1; }
+.picker-strum-speed:only-child .strum-speed .icon-options-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.picker-strum-speed:only-child .strum-speed .icon-option:last-child { grid-column: auto; }
 .picker-option-groups .icon-option-face { font-size: 12px; padding-inline: 0; }
 .root-tabs {
   position: relative;
