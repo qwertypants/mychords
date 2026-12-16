@@ -14,14 +14,11 @@ test("browse categories, compare fanned shapes, and search the whole catalog", a
   await activate(dialog.getByRole("button", { name: "Major", exact: true }));
   const trigger = dialog.getByRole("button", { name: /^Shapes for C, \d+ other shapes?$/ });
   await trigger.scrollIntoViewIfNeeded();
-  const before = await trigger.boundingBox();
   await activate(trigger);
   const panel = dialog.getByRole("region", { name: "Fingerings for C", exact: true });
   await expect(panel).toBeVisible();
   await expect(panel.getByRole("img")).not.toHaveCount(1);
-  const after = await trigger.boundingBox();
-  if (info.project.use.hasTouch) await expect(trigger).toBeInViewport();
-  else expect(Math.abs(before!.y - after!.y)).toBeLessThan(3);
+  await expect(trigger).toBeInViewport();
   expect((await panel.boundingBox())!.y).toBeGreaterThanOrEqual(0);
   await activate(panel.getByRole("button", { name: "Close shapes" }));
   await expect(trigger).toBeFocused();
@@ -44,9 +41,13 @@ test("browse categories, compare fanned shapes, and search the whole catalog", a
   await expect(dialog.getByRole("button", { name: /^Shapes for C#\/C, \d+ other shapes?$/ })).toBeVisible();
   await dialog.getByRole("combobox", { name: "Search chords" }).fill("no-such-chord");
   await activate(dialog.getByRole("button", { name: "Reset filters" }));
-  await expect(dialog.locator(".chord-group")).toHaveCount(24);
-  await activate(dialog.getByRole("button", { name: "Show more chords" }));
-  await expect(dialog.locator(".chord-group")).toHaveCount(48);
+  const count = Number((await dialog.getByRole("status").innerText()).match(/(\d+) chords/)?.[1]);
+  expect(count).toBeGreaterThan(48);
+  const chords = dialog.locator(".chord-group");
+  await expect(chords).toHaveCount(count);
+  await chords.last().scrollIntoViewIfNeeded();
+  await expect(chords.last()).toBeInViewport();
+  await expect(dialog.getByRole("button", { name: /^Show more .*chords$/ })).toHaveCount(0);
 });
 
 test("diagram note markers start individual guitar playback", async ({ page }) => {

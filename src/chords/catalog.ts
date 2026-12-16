@@ -58,6 +58,18 @@ export function qualityLabel(suffix: string): string {
   const name = names[base === "m" ? "minor" : base || "major"] ?? base;
   return bass ? `${name} over ${bass} slash` : name;
 }
+function normalizeSearchRoot(query: string): string {
+  const text = query.trim().replace(/♯/g, "#").replace(/♭/g, "b");
+  const rootMatch = /^([a-g])([#b]?)(.*)$/i.exec(text);
+  if (!rootMatch) return text;
+  const inputRoot = rootMatch[1].toUpperCase() + rootMatch[2].toLowerCase();
+  return (aliases[inputRoot] ?? inputRoot) + rootMatch[3];
+}
+
+export function exactSearchGroupId(text: string): string | undefined {
+  return symbols.get(normalizeChordSymbol(normalizeSearchRoot(text)));
+}
+
 export function findVoicings(query: {
   text?: string;
   root?: string;
@@ -65,16 +77,10 @@ export function findVoicings(query: {
   minFret?: number;
   maxFret?: number;
 }): Voicing[] {
-  let text = (query.text ?? "").trim().replace(/♯/g, "#").replace(/♭/g, "b");
-  const rootMatch = /^([a-g])([#b]?)(.*)$/i.exec(text);
-  if (rootMatch) {
-    const inputRoot = rootMatch[1].toUpperCase() + rootMatch[2];
-    text = (aliases[inputRoot] ?? inputRoot) + rootMatch[3];
-  }
+  const text = normalizeSearchRoot(query.text ?? "").toLowerCase();
   const normalized = normalizeChordSymbol(text);
   const rootOnly = /^[a-g][#b]?$/.test(normalized);
   const exactGroup = symbols.get(normalized);
-  text = text.toLowerCase();
   const matchesText = (v: Voicing): boolean => {
     if (!text) return true;
     if (rootOnly) return v.root.toLowerCase() === normalized;

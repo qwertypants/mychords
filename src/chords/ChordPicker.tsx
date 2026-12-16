@@ -3,6 +3,7 @@ import gsap from "gsap";
 import { X, Search, SlidersHorizontal, ChevronDown } from "lucide-react";
 import {
   findVoicings,
+  exactSearchGroupId,
   roots,
   catalog,
 } from "./catalog";
@@ -55,6 +56,7 @@ export function ChordPicker({
     setDialogElement(node);
   }, []);
   const search = useRef<HTMLInputElement>(null);
+  const resultsPane = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const lastScrollTop = useRef(0);
   const scrollTravel = useRef(0);
@@ -86,8 +88,6 @@ export function ChordPicker({
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [activeSuggestion, setActiveSuggestion] = useState(0);
   const [region, setRegion] = useState(initial.region);
-  const [limit, setLimit] = useState(24);
-  const [categoryLimits, setCategoryLimits] = useState<Partial<Record<SelectedCategory, number>>>({});
   const [added, setAdded] = useState<ChordAddition | null>(null);
   const selectedOptions = [
     selectedGroupId ? { key: "chord", label: `Chord ${text}` } : root ? { key: "root", label: `Root ${root}` } : null,
@@ -102,8 +102,10 @@ export function ChordPicker({
     setMenusHidden(true);
   };
   const handleResultsScroll = ({ currentTarget: scroller }: UIEvent<HTMLDivElement>) => {
-    const top = scroller.scrollTop;
-    const delta = top - lastScrollTop.current;
+    const maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    const top = Math.max(0, Math.min(scroller.scrollTop, maxTop));
+    // Collapsing the menus can move the bottom boundary up without a scroll gesture.
+    const delta = top - Math.min(lastScrollTop.current, maxTop);
     lastScrollTop.current = top;
     if (expanded || delta === 0) return;
     if (groups.length <= 2 || top <= 2) {
@@ -185,11 +187,14 @@ export function ChordPicker({
       }),
     [root, text, region, piano],
   );
+  const exactId = exactSearchGroupId(text);
   const suggestions = useMemo(() => {
     const query = text.trim().toLowerCase();
     return groupChords(findVoicings({ text }))
-      .sort((a, b) => Number(b.label.toLowerCase().startsWith(query)) - Number(a.label.toLowerCase().startsWith(query)) || a.label.localeCompare(b.label));
-  }, [text]);
+      .sort((a, b) => Number(b.id === exactId) - Number(a.id === exactId)
+        || Number(b.label.toLowerCase().startsWith(query)) - Number(a.label.toLowerCase().startsWith(query))
+        || a.label.localeCompare(b.label));
+  }, [text, exactId]);
   useEffect(() => {
     if (!suggestionsOpen) return;
     const list = dialog.current?.querySelector<HTMLElement>("#chord-suggestions");
@@ -202,13 +207,17 @@ export function ChordPicker({
   const results = useMemo(() => available.filter(v =>
     (categories.length === 0 || categories.some(category => inCategory(v.suffix, category))) && (!selectedGroupId || `${v.root}:${v.suffix}` === selectedGroupId)
   ), [available, categories, selectedGroupId]);
-  const groups = groupChords(results).sort((a, b) => roots.indexOf(a.root) - roots.indexOf(b.root));
+  const groups = groupChords(results).sort((a, b) => Number(b.id === exactId) - Number(a.id === exactId)
+    || roots.indexOf(a.root) - roots.indexOf(b.root));
+  useLayoutEffect(() => {
+    if (resultsPane.current) resultsPane.current.scrollTop = 0;
+    lastScrollTop.current = 0;
+    scrollTravel.current = 0;
+  }, [text]);
   const filter = (fn: () => void) => {
     if (selectedGroupId) setText("");
     setSelectedGroupId(null);
     fn();
-    setLimit(24);
-    setCategoryLimits({});
     setExpanded(null);
   };
   const toggleCategory = (category: Category) => filter(() => {
@@ -228,13 +237,12 @@ export function ChordPicker({
     setSuggestionsOpen(false);
     search.current?.focus();
   };
-  const renderRootSections = (source: typeof groups, shown: typeof groups, scope: string) => roots.map(r => {
-    const visible = source.filter(group => group.root === r);
-    const rootGroups = shown.filter(group => group.root === r);
+  const renderRootSections = (source: typeof groups, scope: string) => roots.map(r => {
+    const rootGroups = source.filter(group => group.root === r);
     const expandedGroup = expanded?.startsWith(`${scope}|`) ? expanded.slice(scope.length + 1) : null;
     const showRootHeading = categories.length < 2 || !root;
     return rootGroups.length > 0 && <section key={r} className="chord-root-section" aria-label={showRootHeading ? r + " chords" : undefined}>
-      {showRootHeading && <h3>{r} chords <span>{visible.length}</span></h3>}
+      {showRootHeading && <h3>{r} chords <span>{rootGroups.length}</span></h3>}
       <ChordGroups selectionAction={selectionAction} groups={rootGroups} expanded={expandedGroup} dialog={dialogElement} onExpand={id => {
         setExpanded(id ? `${scope}|${id}` : null);
         if (id) {
@@ -430,7 +438,7 @@ export function ChordPicker({
       </div>
       </div>
       </div>
-      <div className="picker-scroll" onScroll={handleResultsScroll} inert={expanded !== null} aria-hidden={expanded !== null}>
+      <div ref={resultsPane} className="picker-scroll" onScroll={handleResultsScroll} inert={expanded !== null} aria-hidden={expanded !== null}>
       {playback && <div className="picker-playback">{playback}</div>}
       <div className="picker-results">
         <div className="results-count" role="status">
@@ -442,16 +450,12 @@ export function ChordPicker({
         {categories.length > 1 ? categories.map(category => {
           const matching = groups.filter(group => inCategory(group.voicings[0].suffix, category));
           if (!matching.length) return null;
-          const categoryLimit = categoryLimits[category] ?? 24;
           const headingId = `picker-category-${category.toLowerCase().replace(/\s+/g, "-")}`;
           return <section key={category} className="chord-category-section" aria-labelledby={headingId}>
             <h2 id={headingId}>{category} <span>{matching.length}</span></h2>
-            {renderRootSections(matching, matching.slice(0, categoryLimit), category)}
-            {matching.length > categoryLimit && <button className="button show-more" onClick={() => setCategoryLimits(current => ({
-              ...current, [category]: categoryLimit + 24,
-            }))}>Show more {category} chords</button>}
+            {renderRootSections(matching, category)}
           </section>;
-        }) : renderRootSections(groups, groups.slice(0, limit), "all")}
+        }) : renderRootSections(groups, "all")}
         {!results.length && (
           <p className="empty-results">
             No matching chords.
@@ -459,14 +463,6 @@ export function ChordPicker({
               setRoot(""); setCategories([]); setText(""); setRegion("all");
             })}>Reset filters</button>
           </p>
-        )}
-        {categories.length <= 1 && groups.length > limit && (
-          <button
-            className="button show-more"
-            onClick={() => setLimit((n) => n + 24)}
-          >
-            Show more chords
-          </button>
         )}
         {!piano && <p className="catalog-note">
           {catalog.length.toLocaleString()} fingerings across the neck.

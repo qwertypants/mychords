@@ -234,11 +234,6 @@
   color: var(--muted);
   margin-top: 23px;
 }
-.show-more {
-  display: flex;
-  margin: 20px auto 0;
-  border: 1px solid var(--line);
-}
 .empty-results {
   padding: 40px 0;
   font-size: 13px;
@@ -321,7 +316,6 @@
 .chord-category-section { margin-bottom: 32px; }
 .chord-category-section > h2 { border-bottom: 1px solid var(--line); padding-bottom: 9px; margin-bottom: 20px; font: 700 28px var(--display); }
 .chord-category-section > h2 span { font: 500 13px var(--display); color: var(--muted); }
-.chord-category-section > .show-more { margin-bottom: 8px; }
 .chord-root-section { margin-bottom: 24px; }
 .chord-root-section > h3 { font: 700 24px var(--display); margin-bottom: 12px; }
 .chord-root-section > h3 span { font: 500 13px var(--display); color: var(--muted); }

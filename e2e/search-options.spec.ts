@@ -52,3 +52,21 @@ test("search offers chords on focus and narrows them while typing", async ({ pag
   await expect(options).toHaveCount(total);
   await page.screenshot({ path: test.info().outputPath("search-options.png") });
 });
+
+test("the exact chord comes first in suggestions and results", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Explore chords", exact: true }).click();
+  const search = page.getByRole("combobox", { name: "Search chords" });
+  const suggestions = page.getByRole("option");
+  const chords = page.locator(".picker-results .chord-fact-button");
+
+  for (const [query, label] of [["G", "G"], ["D♭", "C#"]]) {
+    await search.fill(query);
+    await expect(suggestions.first().locator("span").first()).toHaveText(label);
+    await expect(chords.first()).toHaveText(label);
+    await expect(chords.nth(1)).toBeAttached();
+  }
+  await search.fill("G");
+  await search.press("Enter");
+  await expect(chords).toHaveText(["G"]);
+});

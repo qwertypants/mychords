@@ -117,7 +117,7 @@ test("type-ahead offers chords and selecting one shows its exact shapes", () => 
 test("restores exploration options after the picker is reopened", () => {
   const props = { onHear: () => {}, onAdd: () => true, onClose: () => {}, sectionName: "Verse", activeEntryId: null };
   const first = render(<ChordPicker {...props} />);
-  fireEvent.click(screen.getByRole("button", { name: "D" }));
+  fireEvent.click(within(screen.getByRole("group", { name: "Chord roots" })).getByRole("button", { name: "D" }));
   fireEvent.click(screen.getByRole("button", { name: "Minor" }));
   fireEvent.click(screen.getByRole("radio", { name: "Frets 5–9" }));
   fireEvent.click(screen.getByRole("button", { name: "Filters" }));
@@ -127,7 +127,7 @@ test("restores exploration options after the picker is reopened", () => {
   expect(screen.getByLabelText("Selected chord options")).toHaveTextContent("Root D");
   expect(screen.getByLabelText("Selected chord options")).toHaveTextContent("Type Minor");
   expect(screen.getByLabelText("Selected chord options")).toHaveTextContent("Frets 5–9");
-  expect(screen.getByRole("button", { name: "D" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(screen.getByRole("group", { name: "Chord roots" })).getByRole("button", { name: "D" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("button", { name: "Filters" })).toHaveAttribute("aria-expanded", "false");
   fireEvent.click(screen.getByRole("button", { name: "Filters" }));
   expect(screen.getByRole("button", { name: "Minor" })).toHaveAttribute("aria-pressed", "true");
@@ -151,7 +151,7 @@ test("restores an exact chord search and ignores invalid saved options", () => {
   localStorage.setItem("mychords.pickerOptions.v1", JSON.stringify({ root: "H", category: "Other", region: "99" }));
   render(<ChordPicker {...props} />);
   expect(screen.getByLabelText("Selected chord options")).toHaveTextContent("Root C");
-  expect(screen.getByRole("button", { name: "C" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(screen.getByRole("group", { name: "Chord roots" })).getByRole("button", { name: "C" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("group", { name: "Chord categories" }).querySelector('button[aria-pressed="true"]')).toHaveTextContent("All");
   expect(screen.getByRole("radio", { name: "Whole neck" })).toBeChecked();
 });
@@ -166,7 +166,7 @@ test("a card root opens replacement mode without inherited search or fret restri
     onAdd={replace} onClose={() => {}} sectionName="Verse" activeEntryId={null} />);
   expect(screen.getByLabelText("Selected chord options")).toHaveTextContent(/^Root D$/);
   expect(screen.getByRole("combobox", { name: "Search chords" })).toHaveValue("");
-  expect(screen.getByRole("button", { name: "D" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(screen.getByRole("group", { name: "Chord roots" })).getByRole("button", { name: "D" })).toHaveAttribute("aria-pressed", "true");
   expect(within(screen.getByRole("group", { name: "Chord categories" })).getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("radio", { name: "Whole neck" })).toBeChecked();
   expect(screen.queryByRole("button", { name: /^Add / })).not.toBeInTheDocument();
@@ -191,16 +191,11 @@ test("combines chord types and toggles back to All", () => {
   expect(all).toHaveAttribute("aria-pressed", "false");
   expect(screen.getByLabelText("Selected chord options")).toHaveTextContent("Type Major");
   expect(screen.getByLabelText("Selected chord options")).toHaveTextContent("Type Minor");
-  for (const category of ["Major", "Minor"]) {
-    while (screen.queryByRole("button", { name: `Show more ${category} chords` }))
-      fireEvent.click(screen.getByRole("button", { name: `Show more ${category} chords` }));
-  }
   expect(screen.getByRole("button", { name: /^Shapes for C, / })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /^Shapes for Cm, / })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /^Shapes for C7, / })).not.toBeInTheDocument();
   fireEvent.click(major);
   expect(screen.queryByRole("region", { name: /^Minor \d+/ })).not.toBeInTheDocument();
-  while (screen.queryByRole("button", { name: "Show more chords" })) fireEvent.click(screen.getByRole("button", { name: "Show more chords" }));
   expect(screen.queryByRole("button", { name: /^Shapes for C, / })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: /^Shapes for Cm, / })).toBeInTheDocument();
   fireEvent.click(minor);
@@ -234,7 +229,7 @@ test("More preserves combined selections when collapsed and reopened with the pi
   expect(screen.getByRole("button", { name: "Diminished" })).toHaveAttribute("aria-pressed", "true");
 });
 
-test("category sections paginate independently and open only one Shapes view for an overlapping chord", async () => {
+test("category sections list all matches and open only one Shapes view for an overlapping chord", async () => {
   render(<ChordPicker onHear={() => {}} onAdd={() => true} onClose={() => {}} sectionName="Verse" activeEntryId={null} />);
   fireEvent.click(within(screen.getByRole("group", { name: "Chord roots" })).getByRole("button", { name: "All" }));
   fireEvent.click(screen.getByRole("button", { name: "Major" }));
@@ -243,11 +238,12 @@ test("category sections paginate independently and open only one Shapes view for
   const sevenths = screen.getByRole("region", { name: /^Sevenths \d+/ });
   expect(within(major).getByRole("heading", { name: /^C chords/ })).toBeInTheDocument();
   expect(within(sevenths).getByRole("heading", { name: /^C chords/ })).toBeInTheDocument();
-  expect(within(major).getAllByRole("button", { name: /^Hear / })).toHaveLength(24);
-  expect(within(sevenths).getAllByRole("button", { name: /^Hear / })).toHaveLength(24);
-  fireEvent.click(within(major).getByRole("button", { name: "Show more Major chords" }));
-  expect(within(major).getAllByRole("button", { name: /^Hear / })).toHaveLength(48);
-  expect(within(sevenths).getAllByRole("button", { name: /^Hear / })).toHaveLength(24);
+  for (const section of [major, sevenths]) {
+    const heading = within(section).getByRole("heading", { level: 2 });
+    const count = Number(heading.querySelector("span")?.textContent);
+    expect(count).toBeGreaterThan(48);
+    expect(within(section).getAllByRole("button", { name: /^Hear / })).toHaveLength(count);
+  }
   const openOverlap = within(sevenths).getByRole("button", { name: /^Shapes for Cmaj7, / });
   fireEvent.click(openOverlap);
   expect(document.querySelectorAll(".shape-fan-canvas")).toHaveLength(1);
@@ -259,9 +255,8 @@ test("combined types respect root, fret range, and search restrictions", () => {
   render(<ChordPicker onHear={() => {}} onAdd={() => true} onClose={() => {}} sectionName="Verse" activeEntryId={null} />);
   fireEvent.click(screen.getByRole("button", { name: "Major" }));
   fireEvent.click(screen.getByRole("button", { name: "Minor" }));
-  fireEvent.click(screen.getByRole("button", { name: "D" }));
+  fireEvent.click(within(screen.getByRole("group", { name: "Chord roots" })).getByRole("button", { name: "D" }));
   fireEvent.click(screen.getByRole("radio", { name: "Frets 5–9" }));
-  while (screen.queryByRole("button", { name: "Show more chords" })) fireEvent.click(screen.getByRole("button", { name: "Show more chords" }));
   const cards = Array.from(document.querySelectorAll(".picker-results [data-voicing]"));
   expect(cards.length).toBeGreaterThan(1);
   for (const card of cards) {

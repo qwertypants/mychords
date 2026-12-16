@@ -71,3 +71,26 @@ for (const short of [false, true]) {
     await expect(page.getByRole("radio", { name: "Frets 5–9" })).toBeChecked();
   });
 }
+
+test("reaching the end of search results keeps menus collapsed until scrolling back", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    localStorage.setItem("mychords.instrument", "piano");
+    localStorage.setItem("mychords.pickerOptions.v1", JSON.stringify({ root: "", text: "Gmaj" }));
+  });
+  await page.goto("/");
+  await activate(page.getByRole("button", { name: "Explore chords", exact: true }));
+  const scroller = page.locator(".picker-scroll");
+  const menus = page.locator(".picker-menu-stack");
+
+  // Arrive at the end while the menu is still visible so collapsing it expands the scrollport.
+  await scroller.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  await expect(menus).toHaveClass(/is-hidden/);
+  await expect.poll(() => menus.evaluate(element => element.getBoundingClientRect().height)).toBe(0);
+  await expect.poll(() => scroller.evaluate(element =>
+    Math.abs(element.scrollHeight - element.clientHeight - element.scrollTop),
+  )).toBeLessThanOrEqual(1);
+
+  await scroller.evaluate(element => { element.scrollTop -= 40; });
+  await expect(menus).not.toHaveClass(/is-hidden/);
+});
