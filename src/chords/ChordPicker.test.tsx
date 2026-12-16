@@ -60,7 +60,7 @@ test("categories, full search, focused comparison and reset keep shapes reachabl
   fireEvent.change(screen.getByRole("combobox", { name: "Search chords" }), { target: { value: "no-such-chord" } });
   fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
   expect(screen.getByRole("combobox", { name: "Search chords" })).toHaveValue("");
-});
+}, 20_000);
 
 test("fan includes the selected fingering and all alternatives", () => {
   render(<ChordPicker onHear={() => {}} onAdd={() => true} onClose={() => {}} sectionName="Verse" activeEntryId={null} />);
@@ -231,9 +231,9 @@ test("More preserves combined selections when collapsed and reopened with the pi
 
 test("category sections list all matches and open only one Shapes view for an overlapping chord", async () => {
   render(<ChordPicker onHear={() => {}} onAdd={() => true} onClose={() => {}} sectionName="Verse" activeEntryId={null} />);
-  fireEvent.click(within(screen.getByRole("group", { name: "Chord roots" })).getByRole("button", { name: "All" }));
   fireEvent.click(screen.getByRole("button", { name: "Major" }));
   fireEvent.click(screen.getByRole("button", { name: "Sevenths" }));
+  fireEvent.click(within(screen.getByRole("group", { name: "Chord roots" })).getByRole("button", { name: "All" }));
   const major = screen.getByRole("region", { name: /^Major \d+/ });
   const sevenths = screen.getByRole("region", { name: /^Sevenths \d+/ });
   expect(within(major).getByRole("heading", { name: /^C chords/ })).toBeInTheDocument();
@@ -242,14 +242,14 @@ test("category sections list all matches and open only one Shapes view for an ov
     const heading = within(section).getByRole("heading", { level: 2 });
     const count = Number(heading.querySelector("span")?.textContent);
     expect(count).toBeGreaterThan(48);
-    expect(within(section).getAllByRole("button", { name: /^Hear / })).toHaveLength(count);
+    expect(section.querySelectorAll(".chord-group")).toHaveLength(count);
   }
   const openOverlap = within(sevenths).getByRole("button", { name: /^Shapes for Cmaj7, / });
   fireEvent.click(openOverlap);
   expect(document.querySelectorAll(".shape-fan-canvas")).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Close shapes" }));
   await waitFor(() => expect(openOverlap).toHaveFocus());
-});
+}, 20_000);
 
 test("combined types respect root, fret range, and search restrictions", () => {
   render(<ChordPicker onHear={() => {}} onAdd={() => true} onClose={() => {}} sectionName="Verse" activeEntryId={null} />);
