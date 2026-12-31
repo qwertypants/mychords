@@ -1,0 +1,7 @@
+MyChords • https://qwertypants.github.io/mychords/
+Acoustic guitar samples by Nicholas Brosowsky, tonejs-instruments
+https://github.com/nbrosowsky/tonejs-instruments
+Salamander Grand Piano v3 by Alexander Holm, via Tone.js
+https://github.com/sfzinstruments/SalamanderGrandPiano
+Both sample sets licensed under CC BY 3.0 https://creativecommons.org/licenses/by/3.0/
+Samples pitch-adjusted and mixed by MyChords, edited for timing and level for this video.

@@ -1,81 +1,48 @@
 # MyChords
 
-A mobile-first guitar and piano chord notebook. Browse guitar fingerings and piano voicings, hear sampled playback, arrange chords into sections, and save songs in your browser. The instrument switch applies throughout the app, and each chord can retain a different voicing on each instrument.
+A guitar and piano chord notebook that saves your songs in your browser. Find a shape you like, hear it on both instruments, then build a song and share it with someone else.
 
-## Run locally
+**[Open MyChords](https://qwertypants.github.io/mychords/)** · [Player guide](docs/guide.md) · [Run locally](docs/development.md)
 
-Use Node.js 22.12+ and npm. Development was verified with Node 26.7.0 and npm 11.19.0.
+<a href="commercial/directors-cut/mychords-directors-cut.mp4?raw=true"><img src="commercial/directors-cut/poster.png" width="360" alt="Watch From a Chord to a Song, the 90-second MyChords video"></a>
 
-```sh
-npm ci
-npm run dev -- --host 0.0.0.0
-```
+**[Watch From a Chord to a Song](commercial/directors-cut/mychords-directors-cut.mp4?raw=true)** · 90 seconds · MP4 · [Audio credits](commercial/directors-cut/credits.txt)
 
-Open the Local URL printed by Vite. For a phone on the same Wi-Fi, open its Network URL. Browser storage is separate for each origin: localhost and a LAN address have separate libraries.
+Follow *Blue Hour* from a single note to a shared playlist. The video uses the app’s guitar and piano sounds, with no narration.
 
-## Use the notebook
+## Write your first song
 
-1. Choose **New song**, name it, and open **Add chord** in a section.
-2. Choose a root, chord type and neck region. **Hear** previews the exact shape; **Add** inserts it into the active section. Close the library to see your song.
-3. Drag a chord's handle to reorder it, or use its earlier/later arrows. The same voicing can appear several times.
-4. Add and name sections such as Verse and Chorus. Use the play button beside a section or **Play song** to hear a simple sequence. **Stop** cancels playback, including a pending sample load.
-5. Add the first chord to save the song. MyChords autosaves later edits in IndexedDB. Reopen songs from **My songs**. Existing libraries migrate automatically on first launch after the update.
+1. Choose **New song** and give it a title. The first section is **Verse**.
+2. Tap the **book** in the section to open **Add chord**. Search for `Dm`, listen to a shape, then tap **+** on its card. Adding the first chord saves the song.
+3. Add `Am` and `C`, then close the chord library. Drag the handles to change the order. The arrows under each chord change how you play it.
+4. Choose **Add section**, name it **Chorus** and add more chords. Tap **Play all** to hear both sections.
 
-Playback is a reference preview: one acoustic strum per chord at fixed spacing. There are no tempo, beat-count or strumming-pattern controls.
+## Features
 
-## Chord coverage
+| What you can do | How it works |
+| --- | --- |
+| [Find a chord](docs/guide.md#find-a-chord) | Search by name, combine chord types, or filter 5,298 guitar fingerings by root and neck position. |
+| [Compare guitar and piano](docs/guide.md#compare-guitar-and-piano) | Tap individual notes, read chord facts and try piano inversions. Each chord remembers a separate choice for each instrument. |
+| [Hear the difference](docs/guide.md#control-playback) | Compare **Slow**, **Normal** and **Together**. Play one chord, a section or the whole song. |
+| [Arrange a song](docs/guide.md#arrange-a-song) | Name sections, move chords between them, repeat a shape or try a related chord. Edits save automatically. |
+| [Build a set list](docs/guide.md#build-a-playlist) | Search saved songs, put a song in several playlists and drag songs into performance order. |
+| [Share a song or playlist](docs/guide.md#share-and-preview) | Copy a link that someone else can preview, play and save in their own browser. |
+| [Back up your library](docs/guide.md#back-up-and-restore) | Export songs and playlists together. Merge them into another library or restore a backup. |
+| [Play offline](docs/guide.md#install-and-play-offline) | Install on your home screen or use a browser tab. The app follows your device’s light or dark theme. |
 
-The bundled catalog contains 4,968 audited fingerings, 12 chromatic roots and 82 source suffixes, with positions through fret 22 in standard EADGBE tuning. It includes major, minor, power, suspended, diminished, augmented, added, seventh, extended, altered and slash chords. Different suffixes have different availability across roots and positions; this is not every theoretical chord or possible fingering.
+## Screenshots
 
-The source dataset, notices and reviewed exclusions are in `vendor/chords/`. The importer normalizes relative source frets, verifies sounding notes, adds octave variants only for closed shapes, and supplements major/minor regional coverage with standard movable barre forms. It excludes 110 source records with incomplete fingerings, inconsistent tones or missing defining tones. The upstream `alt` triads are displayed as major flat-five rather than altered-dominant sevenths.
+| Guitar | Piano |
+| --- | --- |
+| <img src="docs/screenshots/guitar.png" width="260" alt="Guitar home screen with C, Am and G fingerings"> | <img src="docs/screenshots/piano.png" width="260" alt="Piano home screen with the same chords and highlighted keys"> |
 
-```sh
-npm run catalog:import
-npm run catalog:audit
-npm run audio:import
-```
+## Where your songs live
 
-Chord imports are reproducible from the checked-in source. Audio imports download nine pinned acoustic samples; there is no runtime third-party lookup. Changes to catalog exclusions require review against `vendor/chords/reviewed-rejections.json`. Counts and source hashes are in `docs/catalog-coverage.json` and `public/audio/manifest.json`.
+No account is required. Songs and playlists stay in the browser where you created them. **Export a backup before clearing browser data or switching devices.** Shared links contain a copy of the music at the time you share it. Later edits stay in your library.
 
-## Saving and privacy
+## Project documentation
 
-Songs and playlists use IndexedDB in this browser. Older `localStorage` libraries migrate automatically. There is no account, server database or synchronization. Clearing browser data removes songs. A private browsing session may discard them when closed. Keep important ideas elsewhere too.
-
-Each saved song opens at `/songs/<id>` (or `/mychords/songs/<id>` on GitHub Pages). These ID links work only where that browser has the song. Use Share in the song editor, or beside a selected playlist, to copy a portable snapshot link for another browser or device. Playlist links include all their songs in order.
-
-Shared links open a preview without saving anything. Choose **Save to My Songs**, **Save to playlist** (existing or new), or **Add playlist**. Saving to a playlist also saves the song in My Songs. Exact matching songs are reused; changed versions are saved separately. Imports are independent snapshots, so later sender edits do not update your copy. Playlist links are compressed and limited to 8,000 characters; an oversized playlist shows an error instead of sharing an incomplete copy.
-
-A damaged or unsupported saved library is preserved, with options to download its raw contents, retry, or explicitly replace it. Failed writes keep the draft in memory and mark it unsaved. Unsaved navigation offers Save, Discard and Cancel.
-
-This version uses standard six-string tuning, no capo or alternate tunings.
-
-## Install and use offline
-
-Open the production site online and wait for **Ready offline**. MyChords downloads the complete app, catalog, fonts, credits and all guitar and piano samples, including sounds you have not played yet. After that, you can reopen the app, browse chords, preview sound and save songs without a connection. The browser must retain its site storage.
-
-Choose **Install MyChords** when offered by your browser. On iPhone or iPad, the button explains how to use Safari’s **Share → Add to Home Screen**. Installation is optional; offline use also works in a browser tab. Browser and installed-app song storage may be separate on some platforms.
-
-Updates download in the background. When **Update ready** appears, save your work, close every MyChords window or tab, then reopen. Updates never force a reload. If a download fails, the previous installed release stays available.
-
-Service workers require HTTPS or localhost. They are disabled in the development server. For local PWA checks, run `npm run build` and `npm run preview`; a plain HTTP LAN URL cannot verify phone installation or offline caching. Regenerate the checked-in icons with `npm run pwa:icons` after changing the favicon.
-
-## Verification and production build
-
-```sh
-npm test
-npm run lint
-npm run catalog:audit
-npx playwright install chromium webkit
-npm run test:e2e
-npm run test:pwa
-npm run build
-npm run preview
-```
-
-The build uses relative asset paths and can be hosted under `/mychords/`. Vite reports a chunk-size advisory for the bundled catalog and app. Samples are downloaded into the offline cache on the first production visit and decoded only when sound is requested.
-
-`test:pwa` builds production files and serves them at both `/` and `/mychords/`. It verifies complete offline use, first-use audio output, manifest installation requirements, safe updates, failed downloads, and preservation of saved songs and unrelated caches. The local test server exposes release controls solely for testing; it is not shipped in `dist/`. CI runs the Chromium desktop PWA suite before publishing the artifact.
-
-To publish, set the source to **GitHub Actions** under the repository's **Settings → Pages**. The Pages workflow runs on pushes to `main` and can also be run manually from `main` in the Actions tab. After the first successful deployment, the site will be available at [qwertypants.github.io/mychords/](https://qwertypants.github.io/mychords/).
-
-See [verification notes](docs/verification.md) for actual checks and remaining physical-device/listening checks. The application exposes credits at `/credits.html`; complete notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- [Player guide](docs/guide.md) covers the controls, sharing, backups and troubleshooting.
+- [Development guide](docs/development.md) covers local setup, tests, production builds and GitHub Pages.
+- [Catalog coverage](docs/catalog-coverage.json) and [extended chords](docs/extended-chords.md) explain the fingerings and omitted notes.
+- [Verification notes](docs/verification.md) and [third-party notices](THIRD_PARTY_NOTICES.md) document previous checks, sources and licenses.
